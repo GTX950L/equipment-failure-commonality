@@ -153,7 +153,7 @@
   .colorbar{height:10px;border-radius:5px;background:linear-gradient(to right,#2f6db5 0%,#8a94a0 50%,#e4572e 100%)}
   .colorbar-label{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px}
 
-  /* ---- 模态框: 更新记录 / 排查指南 / 术语百科 (参照 cpk-jmp-studio 风格) ---- */
+  /* ---- 模态框: 更新记录 / 排查指南 / 术语百科 (参照 cpk 项目风格) ---- */
   #clogOverlay,#guideOverlay,#reportOverlay,#glossOverlay{position:fixed;inset:0;background:rgba(16,32,64,.52);z-index:1000;
                display:none;align-items:flex-start;justify-content:center;padding:28px 16px;
                overflow-y:auto;backdrop-filter:blur(4px)}
@@ -290,7 +290,7 @@
       <button id="btnGloss" class="head-btn">📖 术语百科</button>
       <button id="btnReport" class="head-btn">📄 根因报告</button>
       <button id="btnChangelog" class="head-btn">📋 更新记录</button>
-      <a class="head-btn" href="https://gtx950l.github.io/cpk-jmp-studio/cpk_calculator.html" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;text-align:center">🔗 Cpk 计算器</a>
+      <a class="head-btn" href="https://gtx950l.github.io/cpk/cpk_calculator.html" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;text-align:center">🔗 Cpk 计算器</a>
     </div>
   </div>
 </header>
@@ -2907,7 +2907,7 @@
   </div>
 </div>
 
-<!-- ===== 术语百科模态框 (参照 cpk-jmp-studio 风格) ===== -->
+<!-- ===== 术语百科模态框 (参照 cpk 项目风格) ===== -->
 <div id="glossOverlay">
   <div class="gloss-box" role="dialog" aria-label="术语百科">
     <div class="gloss-head" style="justify-content:space-between;gap:10px">
@@ -2925,7 +2925,7 @@
   </div>
 </div>
 
-<!-- ===== 更新记录模态框 (参照 cpk-jmp-studio 风格) ===== -->
+<!-- ===== 更新记录模态框 (参照 cpk 项目风格) ===== -->
 <div id="clogOverlay">
   <div class="gloss-box" role="dialog" aria-label="更新记录" style="max-width:780px">
     <div class="gloss-head" style="justify-content:space-between">
@@ -2940,7 +2940,7 @@
 </div>
 
 <script>
-/* ============ 术语百科 (参照 cpk-jmp-studio 风格: 双向搜索 + 分类 + 卡片折叠) ============ */
+/* ============ 术语百科 (参照 cpk 项目风格: 双向搜索 + 分类 + 卡片折叠) ============ */
 const GLOSS=[
   // ---------- 统计推断 ----------
   {cat:'统计推断',abbr:'95% 置信区间',name:'Wilson Score Interval',cn:'Wilson 置信区间（占比的真实范围）',
@@ -3064,7 +3064,7 @@ const CHANGELOG=[
    items:['修复术语百科模态框位置错乱 + 关不掉：overlay 的 fixed 定位/display 规则选择器漏了 #glossOverlay（只有 clog/guide/report 三个），导致术语百科无 position:fixed（出现在文档流中不居中）且无 display:none 基础态（打开后无法关闭）；已补入选择器','浏览器实测：初始 display:none + position:fixed，打开后水平居中(left 210/宽1280)、关闭按钮/遮罩点击/Esc 三种方式均恢复正常'],
    sub:'v3.8.5 术语百科回归：新增 overlay 时漏改共享 CSS 选择器（同类历史问题：hover 数组化、导出选择器都出现过）。教训：新增模态框必须同步加入 overlay 样式组。'},
   {ver:'v3.8.5',date:'2026-08-18',tag:'feat',tagTxt:'新功能',
-   items:['新增「📖 术语百科」（参照 cpk-jmp-studio 风格）：收录 16 条分析术语，分 4 类（统计推断 / 算法概念 / 方法 / 界面概念），覆盖 hover 里出现的 Wilson 置信区间、Fisher 精确检验、p 值、显著偏高/偏低、小样本，以及信息增益、等宽分箱、「其他」合并、基线 NG 率、FACA、控制变量法、源列/结果列/工序参数层/Top-N','支持双向搜索：输入简称 / 中文 / 英文（如 Fisher、显著性、p、分箱）即时过滤；分类 chips 可快速筛选；卡片默认收起、点击展开，含释义 / 公式 / 实用提示','统计行显著性说明处加「📖 术语」跳转，直接定位到 Fisher 词条','入口：头部新增「📖 术语百科」按钮，Esc / 点遮罩关闭'],
+   items:['新增「📖 术语百科」（参照 cpk 项目风格）：收录 16 条分析术语，分 4 类（统计推断 / 算法概念 / 方法 / 界面概念），覆盖 hover 里出现的 Wilson 置信区间、Fisher 精确检验、p 值、显著偏高/偏低、小样本，以及信息增益、等宽分箱、「其他」合并、基线 NG 率、FACA、控制变量法、源列/结果列/工序参数层/Top-N','支持双向搜索：输入简称 / 中文 / 英文（如 Fisher、显著性、p、分箱）即时过滤；分类 chips 可快速筛选；卡片默认收起、点击展开，含释义 / 公式 / 实用提示','统计行显著性说明处加「📖 术语」跳转，直接定位到 Fisher 词条','入口：头部新增「📖 术语百科」按钮，Esc / 点遮罩关闭'],
    sub:'用户确认参照 cpk 项目术语百科格式实现，聚焦"分析结果里出现的词"而非工艺词，与排查指南/更新记录组成完整帮助体系。'},
   {ver:'v3.8.4',date:'2026-08-18',tag:'fix',tagTxt:'修复',
    items:['修复 P2：切换数据后时间演化排序残留——loadData 未重置 _timeSorted，先加载含时间列数据再加载新数据时，时间轴滑条基于未排序数据切片，演化失真；现 loadData 重置该标记，新数据自动重新按时间排序','参数列表截断补全名：网格内长列名被省略号截断后无法看全，现 label 加 title 悬停显示完整列名','文案统一：核心加载失败警告条去掉自相矛盾的「已自动重试，稍后刷新即可」→「已自动重试加载，若仍失败请检查网络后刷新页面」','CPK 面板说明「当前范围」→「当前筛选」（与范围切换按钮文案一致）','不良值提示两处措辞统一（去掉多余的「里」字）'],
@@ -3121,7 +3121,7 @@ const CHANGELOG=[
    items:['智能推荐修复：列名黑名单不再误杀「故障分类列」——异常原因 / 错误代码 等（同时含 异常/错误 + 原因/代码）从 -1 排除改为参与评分推荐（实测 IG≈1.0，排第 1），直接暴露「封存量NG / 注水NG / 真空NG」等故障证据','智能推荐新增「完整排名面板」：展示 Top-15 信息增益排名与分数，被 Top-5 截断的上游根因列（如注水阀）不再被静默丢弃，可一键补勾','新增「组合线索」分析：对未勾选列 × 已勾选列 枚举高 FAIL 浓度组合，捞回单列都不高、组合后 FAIL 率飙升的交互根因（实测命中：注水阀=1/2 档 × 注水量低桶 → 77.8%~100% FAIL）'],
    sub:'针对"注水阀故障被智能推荐漏掉"的根因修复：相关性≠因果性，用排名可见性 + 组合浓度 + 故障分类列放行三层补齐。'},
   {ver:'v3.1.0',date:'2026-08-16',tag:'fix',tagTxt:'修复',
-   items:['修复链路染色严重 Bug：原用左侧节点 NG 轴值，流入 FAIL / PASS 的同源链路颜色相同会误导分析；改为按目标节点（下游 NG 浓度）染色，流入 FAIL 红 / 流入 PASS 蓝','分箱升级为 1%/99% 分位截尾（Winsorize），偏态/离群数据不再拉宽主区间；超出范围的值归入 <lo / >hi 异常桶','新增「智能推荐参数列」：加载后自动按信息增益分析 NG 集中度并勾选 Top-5，大表采样 3000 行毫秒级完成','新增「📋 更新记录」按钮（参照 cpk-jmp-studio 风格），头部与模态框视觉全面升级'],
+   items:['修复链路染色严重 Bug：原用左侧节点 NG 轴值，流入 FAIL / PASS 的同源链路颜色相同会误导分析；改为按目标节点（下游 NG 浓度）染色，流入 FAIL 红 / 流入 PASS 蓝','分箱升级为 1%/99% 分位截尾（Winsorize），偏态/离群数据不再拉宽主区间；超出范围的值归入 <lo / >hi 异常桶','新增「智能推荐参数列」：加载后自动按信息增益分析 NG 集中度并勾选 Top-5，大表采样 3000 行毫秒级完成','新增「📋 更新记录」按钮（参照 cpk 项目风格），头部与模态框视觉全面升级'],
    sub:'本版为 2026-08-16 全量审查修复：发现并修复链路染色计算 Bug + 分箱科学性 Bug，并补齐智能推荐与版本历史。'},
   {ver:'v3.0.0',date:'2026-08-15',tag:'feat',tagTxt:'里程碑',
    items:['五项体验优化：源列智能提醒（唯一值>50% 时提示不宜做源列）、localStorage 记忆上次配置、TopN 上限 20→50、「其他」节点 NG 超基线预警、点击「其他」展开被合并明细并可勾选多个单独分析','示例数据替换为 9610 线真实导出前 800 行（33 列完整表头，PASS/FAIL）','源列 Top-N 改为按 NG 数优先排序：单独显示的条码是最有问题的，而非随机前几行','参数列默认全部不打勾 + 移除「★ 重要性」标注，由「智能推荐」接管'],

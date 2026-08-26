@@ -156,7 +156,7 @@ Web 版内置了 **CPK 过程能力分析**面板（一键闭环），回答"红
 2. 下方 CPK 面板弹出**对比表**：全量 / 当前筛选 / 仅 OK / 仅 NG 的 Cpk 一目了然
 3. 配合规格限 LSL / USL，判断子集过程能力是否真正不足
 
-判定逻辑（与 [cpk_calculator.html](https://github.com/GTX950L/cpk-jmp-studio) 的 A/B/C/D 一致）：
+判定逻辑（与 [cpk_calculator.html](https://github.com/GTX950L/cpk) 的 A/B/C/D 一致）：
 
 | Cpk | 等级 | 含义 |
 |-----|------|------|
