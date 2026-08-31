@@ -36,6 +36,17 @@
             box-shadow:0 2px 8px rgba(0,0,0,.18);margin:0}
   .head-btn:hover{background:rgba(255,255,255,.28);transform:translateY(-1px);box-shadow:0 4px 14px rgba(0,0,0,.26)}
   .head-btn:active{transform:translateY(0)}
+  /* 版本徽标 + 工具下拉 (fixed 定位, 避开 header overflow:hidden 裁切) */
+  .ver{margin-left:9px;background:#ffd97a;color:#16273d;font-size:11.5px;font-weight:800;padding:2px 9px;
+       border-radius:20px;vertical-align:3px;letter-spacing:0}
+  .drop{position:relative}
+  .drop-menu{position:fixed;min-width:248px;background:#fff;border:1px solid #e2e8f0;
+       border-radius:12px;box-shadow:0 10px 32px rgba(16,32,64,.16);padding:6px;display:none;z-index:1000}
+  .drop.open .drop-menu{display:block;animation:fadeIn .12s ease}
+  .drop-menu a{display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:8px;font-size:13px;font-weight:600;
+       color:#24344d;text-decoration:none;transition:background .12s}
+  .drop-menu a:hover{background:#f0f6fd}
+  .drop-menu a .d{font-size:11px;color:#64748b;font-weight:400;margin-left:auto;white-space:nowrap}
   /* 主布局: 左列「数据+选列」配置区, 右列「出图」结果区。
      右栏跨两行 → 折叠输入面板后不留大片空白, 窄屏下出图区也不会被挤到最下方 */
   .wrap{display:grid;grid-template-columns:minmax(310px,390px) minmax(0,1fr);gap:21px;padding:21px 28px;align-items:start}
@@ -292,7 +303,7 @@
 <header>
   <div class="head-row">
     <div>
-      <h1>🔧 设备问题共性分析 · 桑基图</h1>
+      <h1>🔧 设备问题共性分析 · 桑基图<span class="ver">v3.8.9</span></h1>
       <p>上传数据表 → 自动识别表头 → 打钩选列 → 出图 · 离线版 · 无需安装任何软件 / 数据不出本机</p>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -300,7 +311,15 @@
       <button id="btnGloss" class="head-btn">📖 术语百科</button>
       <button id="btnReport" class="head-btn">📄 根因报告</button>
       <button id="btnChangelog" class="head-btn">📋 更新记录</button>
-      <a class="head-btn" href="https://gtx950l.github.io/cpk-jmp-studio/" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;text-align:center">🔗 Cpk 计算器</a>
+      <div class="drop" id="toolsDrop">
+        <button class="head-btn" id="toolsBtn" type="button" title="跳转到同作者的其他工具">🔗 工具 ▾</button>
+        <div class="drop-menu" id="toolsMenu">
+          <a href="https://gtx950l.github.io/shift-scheduler/" target="_blank" rel="noopener" title="技术员排班助手：两班倒月度排班">🗓️ shift-scheduler<span class="d">排班助手</span></a>
+          <a href="https://gtx950l.github.io/cpk-jmp-studio/" target="_blank" rel="noopener" title="过程能力分析：Cpk/SPC 控制图">📈 cpk-jmp-studio<span class="d">能力分析</span></a>
+          <a href="https://gtx950l.github.io/wps-img-fixer/wps_img_fixer.html" target="_blank" rel="noopener" title="WPS 单元格内嵌图片修复">🖼️ wps-img-fixer<span class="d">图片修复</span></a>
+          <a href="https://github.com/GTX950L?tab=repositories" target="_blank" rel="noopener" title="全部开源项目列表">🏠 GitHub 主页<span class="d">全部项目</span></a>
+        </div>
+      </div>
     </div>
   </div>
 </header>
@@ -1470,7 +1489,7 @@
       var ngVals = currentNgVals();
       var snap = {
         app: "equipment-failure-commonality",
-        version: "v3.8.8",
+        version: "v3.8.9",
         time: new Date().toISOString(),
         source: sourceCol(), result: resultCol(), ng: ngVals, params: params,
         processOrder: state.processOrder || [],
@@ -2947,7 +2966,7 @@
       <button class="gloss-close" id="clogClose">✕ 关闭</button>
     </div>
     <div class="gloss-body" style="padding-top:14px">
-      <p class="gloss-count" style="margin-bottom:14px">当前版本 <b style="color:#1e4d8c">v3.8.8</b> · 最近更新 2026-08-31</p>
+      <p class="gloss-count" style="margin-bottom:14px">当前版本 <b style="color:#1e4d8c">v3.8.9</b> · 最近更新 2026-09-01</p>
       <div id="clogList"></div>
     </div>
   </div>
@@ -3066,6 +3085,13 @@ document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeGlos
 /* ============ 更新记录 ============ */
 // 版本历史（时间倒序）。记录来源：本项目开发全过程的 git 提交历史与工作记录整理。
 const CHANGELOG=[
+  {ver:'v3.8.9',date:'2026-09-01',tag:'fix',tagTxt:'一致性修复',
+   items:[
+     '跨项目导航升级：header「🔗 Cpk 计算器」单按钮 →「🔗 工具 ▾」下拉（shift-scheduler 排班助手 / wps-img-fixer 图片修复 / GitHub 主页），四个项目全链闭环互跳',
+     '新增金色版本徽标 v3.8.9（h1 旁，对齐 shift/wps 风格）',
+     '下拉菜单 fixed 定位，避开 header overflow:hidden 裁切（单按钮直链不受影响）',
+   ],
+   sub:'2026-09-01 四项目风格统一与联动检查修复：cpk / equipment / shift-scheduler / wps-img-fixer 导航与徽标统一。'},
   {ver:'v3.8.8',date:'2026-08-31',tag:'fix',tagTxt:'一致性修复',
    items:[
      '版本号全仓同步：sankey.html / README 头注 / package.json 统一为 v3.8.8（本轮审查发现两轮漂移：v3.8.7 布局重构提交时 README/package.json 仍停 v3.8.6；本次升级 v3.8.8 时又漏同步 README/package.json —— 一并修复）',
@@ -3199,6 +3225,20 @@ document.getElementById('reportDl').onclick=window.downloadReport;
 document.getElementById('reportExport').onclick=window.exportSnapshot;
 document.getElementById('reportOverlay').addEventListener('click',e=>{if(e.target.id==='reportOverlay')document.getElementById('reportOverlay').classList.remove('open');});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeChangelog();closeGuide();document.getElementById('reportOverlay').classList.remove('open');}});
+/* 🔗 工具下拉：跨项目导航 (fixed 定位, 避开 header overflow:hidden 裁切) */
+document.getElementById('toolsBtn').addEventListener('click',e=>{
+  e.stopPropagation();
+  const drop=document.getElementById('toolsDrop'), menu=document.getElementById('toolsMenu');
+  const willOpen=!drop.classList.contains('open');
+  drop.classList.toggle('open');
+  if(willOpen){
+    const r=document.getElementById('toolsBtn').getBoundingClientRect();
+    menu.style.top=(r.bottom+9)+'px';
+    menu.style.right=(window.innerWidth-r.right)+'px';
+  }
+});
+document.addEventListener('click',()=>document.getElementById('toolsDrop').classList.remove('open'));
+window.addEventListener('resize',()=>document.getElementById('toolsDrop').classList.remove('open'));
 </script>
 </body>
 </html>

@@ -60,7 +60,7 @@ const { chromium } = require('playwright');
   await page.click('#btnChangelog');
   await page.waitForTimeout(500);
   const clog = await page.textContent('#clogList');
-  console.log('8. 更新记录:', clog.includes('v3.8.8') ? '含 v3.8.8' : '无 v3.8.8');
+  console.log('8. 更新记录:', clog.includes('v3.8.9') ? '含 v3.8.9' : '无 v3.8.9');
   await page.screenshot({ path: 'shot_changelog.png' });
   await page.click('#clogClose');
 
