@@ -76,9 +76,12 @@
   .ver{margin-left:9px;background:#ffd97a;color:#16273d;font-size:11.5px;font-weight:800;padding:2px 9px;
        border-radius:20px;vertical-align:3px;letter-spacing:0}
   .drop{position:relative}
+  /* 展开时提升 .drop 层级(> .plot-bar:40 / warnBar:99)，否则菜单被 header>* z-index:1 限制、被下方 sticky 条盖住 */
+  .drop.open{position:relative;z-index:120}
   .drop-menu{position:fixed;min-width:248px;background:var(--dd-bg);border:1px solid var(--border);
        border-radius:12px;box-shadow:var(--shadow-lg);padding:6px;display:none;z-index:1000}
   .drop.open .drop-menu{display:block;animation:fadeIn .12s ease}
+  .drop-menu.is-open{display:block;animation:fadeIn .12s ease}
   .drop-menu a{display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:8px;font-size:13px;font-weight:600;
        color:var(--dd-fg);text-decoration:none;transition:background .12s}
   .drop-menu a:hover{background:var(--dd-hover)}
@@ -361,7 +364,7 @@
 <header>
   <div class="head-row">
     <div>
-      <h1>🔧 设备问题共性分析 · 桑基图<span class="ver">v3.9.0</span></h1>
+      <h1>🔧 设备问题共性分析 · 桑基图<span class="ver">v3.9.1</span></h1>
       <p>上传数据表 → 自动识别表头 → 打钩选列 → 出图 · 离线版 · 无需安装任何软件 / 数据不出本机</p>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -517,7 +520,7 @@
   </div>
 </div>
 
-<footer>equipment-failure-commonality v3.9.0 · 设备问题共性分析 · 离线版 · 数据仅在你的浏览器内处理，不会上传任何内容 · <a href="https://github.com/GTX950L/equipment-failure-commonality" target="_blank" rel="noopener" style="color:var(--c-primary);text-decoration:none">GitHub 仓库</a></footer>
+<footer>equipment-failure-commonality v3.9.1 · 设备问题共性分析 · 离线版 · 数据仅在你的浏览器内处理，不会上传任何内容 · <a href="https://github.com/GTX950L/equipment-failure-commonality" target="_blank" rel="noopener" style="color:var(--c-primary);text-decoration:none">GitHub 仓库</a></footer>
 
 <div id="toast"></div>
 
@@ -1579,7 +1582,7 @@
       var ngVals = currentNgVals();
       var snap = {
         app: "equipment-failure-commonality",
-        version: "v3.9.0",
+        version: "v3.9.1",
         time: new Date().toISOString(),
         source: sourceCol(), result: resultCol(), ng: ngVals, params: params,
         processOrder: state.processOrder || [],
@@ -3057,7 +3060,7 @@
       <button class="gloss-close" id="clogClose">✕ 关闭</button>
     </div>
     <div class="gloss-body" style="padding-top:14px">
-      <p class="gloss-count" style="margin-bottom:14px">当前版本 <b style="color:#1e4d8c">v3.9.0</b> · 最近更新 2026-09-01</p>
+      <p class="gloss-count" style="margin-bottom:14px">当前版本 <b style="color:#1e4d8c">v3.9.1</b> · 最近更新 2026-09-01</p>
       <div id="clogList"></div>
     </div>
   </div>
@@ -3206,6 +3209,13 @@ document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeGlos
 /* ============ 更新记录 ============ */
 // 版本历史（时间倒序）。记录来源：本项目开发全过程的 git 提交历史与工作记录整理。
 const CHANGELOG=[
+  {ver:'v3.9.1',date:'2026-09-01',tag:'fix',tagTxt:'联动修复',
+   items:[
+     '修复「🔗 工具 ▾」下拉菜单被下方 sticky .plot-bar(z:40) / warnBar(z:99) 遮挡：fixed 定位虽避开 header overflow:hidden 裁切，但仍受 header>*{z-index:1} 形成的祖先层叠上下文限制(整体 z:1)。改为打开时把 #toolsMenu 移至 document.body 顶层跳出祖先 SC，z-index:1000 直接生效；同步补视口边界保护(菜单高度超出底部时向上弹出，避免滚动/窄屏截断)',
+     '下拉打开时同步加 .drop-menu.is-open 类(不依赖祖先 .drop，移至 body 后仍能正常触发显示)',
+     '四个联动项目统一修复（shift-scheduler / cpk-jmp-studio / wps-img-fixer 同步应用同一方案），消除未来回归隐患',
+   ],
+   sub:'2026-09-01 四项目联动修复：fixed 定位未解决 ancestor stacking context 限制，统一改为打开时移 menu 至 body 顶层 + 独立 .is-open 触发类。'},
   {ver:'v3.9.0',date:'2026-09-01',tag:'feat',tagTxt:'风格升级',
    items:[
      '新增深色模式：header「🌙 深色」按钮手动切换，localStorage 记忆 + 首次跟随系统 prefers-color-scheme',
@@ -3355,20 +3365,28 @@ document.getElementById('reportDl').onclick=window.downloadReport;
 document.getElementById('reportExport').onclick=window.exportSnapshot;
 document.getElementById('reportOverlay').addEventListener('click',e=>{if(e.target.id==='reportOverlay')document.getElementById('reportOverlay').classList.remove('open');});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeChangelog();closeGuide();document.getElementById('reportOverlay').classList.remove('open');}});
-/* 🔗 工具下拉：跨项目导航 (fixed 定位, 避开 header overflow:hidden 裁切) */
+/* 🔗 工具下拉：跨项目导航 (打开时将 menu 移到 body 跳出 header stacking context 限制) */
 document.getElementById('toolsBtn').addEventListener('click',e=>{
   e.stopPropagation();
   const drop=document.getElementById('toolsDrop'), menu=document.getElementById('toolsMenu');
   const willOpen=!drop.classList.contains('open');
   drop.classList.toggle('open');
   if(willOpen){
+    /* 移到 body 顶层，避开 .head-row(被 header>*{z-index:1} 限制)导致的菜单被下方 sticky 条遮挡 */
+    if(menu.parentElement!==document.body) document.body.appendChild(menu);
+    menu.classList.add('is-open');
     const r=document.getElementById('toolsBtn').getBoundingClientRect();
-    menu.style.top=(r.bottom+9)+'px';
+    const mh=menu.offsetHeight; // 菜单已显示，可测量高度
+    let top=r.bottom+9;
+    // 视口底部空间不足时向上弹出，避免菜单被截断/超出屏幕
+    if(top+mh>window.innerHeight-8) top=Math.max(8, r.top-mh-9);
+    menu.style.top=top+'px';
     menu.style.right=(window.innerWidth-r.right)+'px';
   }
 });
-document.addEventListener('click',()=>document.getElementById('toolsDrop').classList.remove('open'));
-window.addEventListener('resize',()=>document.getElementById('toolsDrop').classList.remove('open'));
+function closeToolsMenu(){document.getElementById('toolsDrop').classList.remove('open');document.getElementById('toolsMenu').classList.remove('is-open');}
+document.addEventListener('click',closeToolsMenu);
+window.addEventListener('resize',closeToolsMenu);
 </script>
 </body>
 </html>
