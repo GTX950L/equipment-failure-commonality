@@ -1,6 +1,6 @@
 {
   "name": "equipment-failure-commonality",
-  "version": "3.9.0",
+  "version": "3.9.1",
   "private": true,
   "description": "设备问题共性分析 · 桑基图（纯前端多文件 HTML + lib/ 本地库，离线可用，无运行时依赖）",
   "scripts": {

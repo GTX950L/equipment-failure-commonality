@@ -9,10 +9,17 @@ const { chromium } = require('playwright');
 
   await page.goto('http://127.0.0.1:8001/sankey.html', { waitUntil: 'networkidle' });
   console.log('1. 页面加载 OK');
+  // 动态读取当前版本（.ver 徽标），供后续 changelog 断言使用，不硬编码具体版本号
+  const ver = await page.evaluate(() => document.querySelector('.ver').textContent);
 
   // 点「加载示例数据」
   await page.click('#btnSample');
-  await page.waitForFunction(() => document.getElementById('parseInfo').textContent.includes('已载入'), null, { timeout: 30000 });
+  // v3.8.7 起自动推荐会在载入后把提示覆盖为「已按 NG 集中度推荐勾选…」——
+  // 故等待任一结束态文案（已载入 或 推荐勾选），不再只等「已载入」导致必然超时
+  await page.waitForFunction(() => {
+    const t = document.getElementById('parseInfo').textContent;
+    return t.includes('已载入') || t.includes('推荐勾选') || t.includes('已按');
+  }, null, { timeout: 30000 });
   console.log('2. 示例数据载入:', (await page.textContent('#parseInfo')).trim());
 
   // 等待智能推荐完成
@@ -60,7 +67,7 @@ const { chromium } = require('playwright');
   await page.click('#btnChangelog');
   await page.waitForTimeout(500);
   const clog = await page.textContent('#clogList');
-  console.log('8. 更新记录:', clog.includes('v3.8.9') ? '含 v3.8.9' : '无 v3.8.9');
+  console.log('8. 更新记录:', clog.includes(ver) ? '含当前版本 ' + ver : 'FAIL 无 ' + ver);
   await page.screenshot({ path: 'shot_changelog.png' });
   await page.click('#clogClose');
 
