@@ -248,6 +248,14 @@ assert.strictEqual(core.verdictForCpk(0.8).level, "D");
 assert.strictEqual(core.verdictForCpk(1.2).level, "C");
 assert.strictEqual(core.verdictForCpk(1.5).level, "B");
 assert.strictEqual(core.verdictForCpk(2.0).level, "A");
+// 判级边界: 无有效样本时必须"无法判定", 不能落进 D 级
+// (isFinite(null) === true, Number(null) = 0 → 旧实现会把 null 当成 Cpk=0 → 误报 D 级·不足)
+assert.strictEqual(core.verdictForCpk(null).level, "?", "null 应无法判定: " + JSON.stringify(core.verdictForCpk(null)));
+assert.strictEqual(core.verdictForCpk(undefined).level, "?", "undefined 应无法判定");
+assert.strictEqual(core.verdictForCpk(NaN).level, "?", "NaN 应无法判定");
+assert.strictEqual(core.verdictForCpk("").level, "?", "空串应无法判定");
+assert.strictEqual(core.verdictForCpk("  ").level, "?", "纯空白应无法判定");
+assert.strictEqual(core.verdictForCpk("1.5").level, "B", "数字字符串应可判定");
 
 // ============ Wilson 置信区间 + Fisher 精确检验 ============
 // Wilson: p=0.5 n=100 → 约 [0.402, 0.598]; p=1 n=5 → lo≈0.566; p=0 n=10 → hi≈0.278
@@ -261,10 +269,85 @@ assert.ok(Math.abs(wNone.hi - 0.278) < 0.01 && wNone.lo === 0, "Wilson n=10 p=0 
 assert.ok(core.fisherTwoTailed(15, 5, 35, 45) < 0.05, "Fisher 显著偏高应 p<0.05: " + core.fisherTwoTailed(15, 5, 35, 45).toFixed(4));
 assert.ok(core.fisherTwoTailed(10, 10, 40, 40) > 0.5, "Fisher 同比例应不显著: " + core.fisherTwoTailed(10, 10, 40, 40).toFixed(4));
 assert.ok(core.fisherTwoTailed(5, 0, 35, 960) < 0.001, "Fisher 极端应 p 极小");
-// sigText / ciText
+// Fisher 必须与 R fisher.test / SciPy fisher_exact 的「标准双侧」口径一致
+// (累加所有概率 ≤ 观测表概率的表)。旧实现用 2×min(单侧) 近似, 这些值会偏大 1.0~2.0 倍。
+[[3, 1, 1, 3, 0.485714],
+ [1, 9, 11, 3, 0.002759],
+ [0, 5, 40, 45, 0.063181],
+ [2, 4, 4, 40, 0.145719],
+ [15, 5, 35, 45, 0.022835]].forEach(function (t) {
+  const got = core.fisherTwoTailed(t[0], t[1], t[2], t[3]);
+  assert.ok(Math.abs(got - t[4]) < 5e-4,
+    "Fisher 标准双侧 [" + t.slice(0, 4).join(",") + "] 应为 " + t[4] + ", 实际 " + got.toFixed(6));
+});
+// p 值显示口径: 下溢不能显示成 "p=0.0e+0"
+assert.strictEqual(core.pText(0), "p<1e-15", "p=0 应显示为 p<1e-15");
+assert.strictEqual(core.pText(7.87e-5), "p=7.9e-5", "小 p 用科学计数");
+assert.strictEqual(core.pText(0.047), "p=0.047", "常规 p 用三位小数");
+assert.strictEqual(core.pText(NaN), "", "NaN 不输出");
+// sigText / ciText（ciText 与术语百科/README 统一用「95% 置信区间」全称）
 assert.ok(core.sigText(0.75, 0.5, 20, 15, 100, 50).indexOf("显著偏高") >= 0, "sigText 显著偏高");
 assert.strictEqual(core.sigText(0.5, 0.5, 20, 10, 100, 50), "", "sigText 同比例应为空");
-assert.ok(core.ciText(20, 15).indexOf("95% 区间") === 0, "ciText 格式");
+assert.ok(core.ciText(20, 15).indexOf("95% 置信区间") === 0, "ciText 格式: " + core.ciText(20, 15));
+
+// ============ 数值列判定门槛 (P2 修复) ============
+// 旧实现剥掉任意非数字字符再转数, 会把「含数字的编号/工位/编码」判成数值列:
+// ST01→1、A465P→465、C0→0 → 工位被切成 [1~1.8] 这种无意义区间
+assert.ok(isNaN(core.toNumber("ST01")), "ST01 不应是数值");
+assert.ok(isNaN(core.toNumber("A465P")), "A465P 不应是数值");
+assert.ok(isNaN(core.toNumber("C0")), "C0 不应是数值");
+assert.strictEqual(core.toNumber("0.1108"), 0.1108, "纯数值应可转");
+assert.strictEqual(core.toNumber("10.005mm"), 10.005, "带单位测量值应可转");
+assert.strictEqual(core.toNumber("10,005.3"), 10005.3, "千分位应可转");
+assert.strictEqual(core.toNumber("1e3"), 1000, "科学计数应可转");
+assert.deepStrictEqual(
+  core.prepareLayer(["ST01", "ST02", "ST03", "ST04", "ST05", "ST06"], 5, 30),
+  ["ST01", "ST02", "ST03", "ST04", "ST05", "ST06"],
+  "工位/编号列应保留原值, 不做数值分箱");
+
+// ============ 分位截尾在中小样本下必须仍然生效 (P2 修复) ============
+// 旧实现 p99 = valid[floor(n*0.99)] 在 n ≤ 100 时恒等于末位 → 截尾完全失效,
+// 98 个聚集值 + 2 个离群值时正常簇只落进 1 个桶, 分箱失去意义。
+function clusterValues(n, outVals, base) {
+  const a = [];
+  for (let i = 0; i < n - outVals.length; i++) a.push(base + (i % 97) * 1e-6);
+  return a.concat(outVals);
+}
+[60, 99, 100, 101, 200, 800].forEach(function (n) {
+  const vals = clusterValues(n, [0, 2.5], 0.10);
+  const labels = core.binNumeric(vals, 5);
+  const body = new Set(labels.slice(0, n - 2));   // 正常簇落进几个桶
+  assert.ok(body.size >= 2,
+    "n=" + n + " 时正常簇应落进 ≥2 个桶(截尾生效), 实际 " + body.size + " 个");
+  assert.ok(labels.every(function (l) { return String(l).indexOf("NaN") < 0; }),
+    "n=" + n + " 分箱不应出现 NaN 标签");
+});
+
+// ============ 结果层空节点 / 未归类取值 (P3 + P1 防呆) ============
+const allNgRows = [];
+for (let i = 0; i < 12; i++) allNgRows.push({ s: "S" + i, p: String(i % 3 + 1), r: "NG" });
+const resAllNg = core.buildSankey({ data: allNgRows, sourceCol: "s", paramCols: ["p"], resultCol: "r", ngValues: ["NG"], topN: 6, bins: 5 });
+assert.deepStrictEqual(resAllNg.nodes.label.filter(function (l) { return l === "OK"; }), [],
+  "全 NG 数据不应渲染样本数为 0 的 OK 节点");
+assert.ok(resAllNg.nodes.label.indexOf("NG") >= 0, "全 NG 数据应保留 NG 节点");
+assert.ok(resAllNg.nodes.color.every(function (c) { return c !== undefined; }), "全 NG 仍应正常染色");
+
+const mixedRows = [];
+for (let i = 0; i < 30; i++) mixedRows.push({ s: "S" + i, p: String(i % 3 + 1), r: i % 3 === 0 ? "FAIL" : (i % 3 === 1 ? "PASS" : "SCRAP") });
+const unclassified = core.unclassifiedResultValues(mixedRows, "r", ["FAIL"]);
+assert.strictEqual(unclassified.length, 1, "应识别出 1 个未归类取值, 实际 " + JSON.stringify(unclassified));
+assert.strictEqual(unclassified[0].value, "SCRAP", "未归类取值应为 SCRAP");
+assert.strictEqual(unclassified[0].n, 10, "SCRAP 应有 10 条");
+assert.deepStrictEqual(core.unclassifiedResultValues(mixedRows, "r", ["FAIL", "PASS", "SCRAP"]), [],
+  "全部取值都勾选后不应有未归类项");
+
+// ============ 元数据列名识别 (P3 修复: 拼接写法) ============
+["测试时间", "工单", "单据编号", "设备编号", "UserName", "PCID", "CDateTime", "ReTestQty", "OperatorName", "FlowCode"].forEach(function (c) {
+  assert.strictEqual(core.isMetaColumnName(c), true, c + " 应被判为元数据列");
+});
+["注水量-g", "除气真空值", "封存量", "注水阀", "candidate", "pressure", "length", "工位"].forEach(function (c) {
+  assert.strictEqual(core.isMetaColumnName(c), false, c + " 不应被判为元数据列(避免子串误伤)");
+});
 
 // ============ 回归: 源层重复值不拆分 (P1 修复) ============
 // 同一完整条码出现多行(多工位/多站点测试)时, 必须只映射到一个节点;
@@ -302,4 +385,4 @@ const cpkClean = core.calcCpK(["", "1.0", "2.0", "3.0", "4.0", "  ", null, "12ab
 assert.strictEqual(cpkClean.n, 4, "空串/null/伪数值不应计入 Cpk 样本: n=" + cpkClean.n);
 assert.ok(Math.abs(cpkClean.mean - 2.5) < 1e-9, "有效值均值应为 2.5: " + cpkClean.mean);
 
-console.log("\n✅ 全部断言通过 (含 calcCpK / verdictForCpk / Wilson / Fisher / comboNgAnalysis / 故障分类列放行 / 源层重复值不拆分 / Cpk 空值过滤)");
+console.log("\n✅ 全部断言通过 (含 calcCpK / verdictForCpk 边界 / Wilson / Fisher 标准双侧 / pText / comboNgAnalysis / 故障分类列放行 / 源层重复值不拆分 / Cpk 空值过滤 / 数值列门槛 / 分位截尾生效 / 结果层空节点 / 未归类取值 / 元数据列名识别)");

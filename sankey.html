@@ -15,7 +15,7 @@
     /* 风格升级令牌（v3.9.0）：文本/输入/表头/悬停/弹窗/下拉/阴影收敛为设计变量 */
     --heading:#24344d; --input-bg:#fbfcfe; --hover-bg:#f0f6fd; --row-alt:#f8fafc;
     --th-grad1:#f7fafd; --th-grad2:#edf3f9; --th-fg:#1e3a5f; --th-border:#d5e2f1;
-    --h2-border:#eef2f8; --tag-bg:#eef2f7;
+    --h2-border:#eef2f8; --tag-bg:#eef2f7; --tag-fg:#5b6b7f;
     --modal-bg:#fff; --gcard-bg:#fff; --metric-bg:#fbfcfe;
     --dd-bg:#fff; --dd-hover:#f0f6fd; --dd-fg:#24344d; --dd-hov-fg:#1e4d8c;
     --note-bg:#f4f8fc; --trap-bg:#fffaf5; --combo-bg:#fffaf2; --rec-bg:#fbfcfe;
@@ -32,7 +32,7 @@
     --bg:#0f172a; --card:#1e293b; --border:#334155; --text:#e2e8f0; --muted:#94a3b8;
     --heading:#e2e8f0; --input-bg:#0b1220; --hover-bg:#1c2a3d; --row-alt:#16202f;
     --th-grad1:#2a3a52; --th-grad2:#223147; --th-fg:#cbd5e1; --th-border:#2b4a7a;
-    --h2-border:#334155; --tag-bg:#2a3a52;
+    --h2-border:#334155; --tag-bg:#2a3a52; --tag-fg:#a3b1c4;
     --modal-bg:#1e293b; --gcard-bg:#1e293b; --metric-bg:#16202f;
     --dd-bg:#1e293b; --dd-hover:#26344a; --dd-fg:#cbd5e1; --dd-hov-fg:#7fb3e8;
     --note-bg:#16202f; --trap-bg:#332a17; --combo-bg:#332a17; --rec-bg:#16202f;
@@ -153,9 +153,13 @@
   .parseinfo.ok{color:var(--good)}
   .parseinfo.warn{color:var(--mar)}
   .section-title{font-size:13px;font-weight:650;color:var(--heading);margin:13px 0 6px;display:flex;align-items:center;gap:6px}
-  .tag{font-size:12px;background:var(--tag-bg);color:var(--muted);border-radius:4px;padding:1px 6px;font-weight:500;white-space:nowrap}
+  /* 类型标签「数值 / 文本」：color 用 --tag-fg 而不是 --muted，
+     否则 #64748b 落在 #eef2f7 底上只有 4.23:1（低于 WCAG AA 4.5） */
+  .tag{font-size:12px;background:var(--tag-bg);color:var(--tag-fg);border-radius:4px;padding:1px 6px;font-weight:500;white-space:nowrap}
   .tag.num{background:var(--hover-bg);color:var(--ok)}
-  /* 表头识别表 / 预览表: 单元格不换行 + 截断(配合 .scroll 容器横向滚动) */
+  /* 表头识别表 / 预览表: 单元格不换行 + 截断(配合 .scroll 容器横向滚动)
+     注: 类名沿用历史命名 tbl-fixed, 但布局刻意用 table-layout:auto —— 33 列宽表需要按内容
+     自动分配宽度再靠容器横向滚动, 改成 fixed 会让列宽均分、单元格内容被过度截断。 */
   table.tbl-fixed{table-layout:auto;width:100%}
   table.tbl-fixed th,table.tbl-fixed td{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* 表格: 现代分割线风格(无左右框线), 表头吸顶 */
@@ -185,7 +189,7 @@
     pointer-events:none;backdrop-filter:blur(2px)}
   #dropHint.drag{display:flex}
   .empty-tip{color:var(--muted);font-size:13px;padding:21px 0;text-align:center}
-  /* CPK 面板 */
+  /* Cpk 面板 */
   .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:13px;margin:13px 0}
   .metric{background:var(--metric-bg);border:1px solid var(--border);border-left:4px solid #c9d1d9;
           border-radius:10px;padding:8px;text-align:center;transition:transform .15s ease,box-shadow .15s ease}
@@ -266,7 +270,7 @@
   .gcard .g-abbr{background:var(--card);color:var(--dd-hov-fg);border:1px solid var(--th-border);border-radius:6px;padding:2px 9px;font-weight:700;font-size:14px;white-space:nowrap}
   .gcard.open .g-abbr{background:var(--c-primary);color:#fff}
   .gcard .g-name{font-size:13px;color:var(--heading);font-weight:650;flex:1 1 210px}
-  .gcard .g-cat{font-size:12px;color:var(--muted);background:var(--tag-bg);border-radius:999px;padding:1px 9px;white-space:nowrap;font-weight:600}
+  .gcard .g-cat{font-size:12px;color:var(--tag-fg);background:var(--tag-bg);border-radius:999px;padding:1px 9px;white-space:nowrap;font-weight:600}
   .gcard .g-arrow{margin-left:auto;color:#8a949e;font-size:12px;transition:transform .18s}
   .gcard.open .g-arrow{transform:rotate(90deg)}
   .gcard-body{display:none;padding:0 21px 13px;border-top:1px dashed var(--border);font-size:13px;line-height:1.75;color:var(--text)}
@@ -350,13 +354,27 @@
   #toast.show{opacity:1;visibility:visible;transform:translateX(-50%) translateY(0)}
   /* ---- 打印样式: 打印/导出 PDF 时仅保留图表+判定, 隐藏输入区/按钮/弹窗 ---- */
   @media print{
-    header, footer, .dropzone, .plot-bar, .empty-tip, .dropzone-hint, .head-btn, #dropHint, #cpkBox > summary,
-    .panel.p1, .panel.p2, .gcard-head, .cmp-table, .verdict, .metrics, .cpk-chart, .colorbar-wrap,
-    #comparePanel, #compareWrap, #timeCtrl, details summary { display: none !important; }
+    /* 打印/导出 PDF：只保留「桑基图 + 统计行 + 色带 + Cpk 判定与对比表 + 直方图」，
+       隐藏全部输入区、按钮、交互控件与弹窗。
+       ⚠ 两个历史坑：① 曾经把 .colorbar-wrap 也隐藏了 —— 桑基图打印出来没有颜色标尺，
+          与「保留桑基图+色带」的口径矛盾；② 曾经只隐藏 #cpkBox > summary —— Chrome 在
+          summary 为 display:none 时反而会把 <details> 正文展开，打印稿上留下一排孤立的
+          范围单选按钮。现在改为隐藏整个 #cpkBox 的交互部分、保留 #cpkResult。 */
+    header, footer, .dropzone, .plot-bar, .head-btn, #dropHint, .panel-toggle, #toast,
+    .panel.p1, .panel.p2, details#headerBox, details#qualityBox,
+    #cpkBox > summary, #cpkScope, #cpkFilterBar,
+    #timeCtrl, #comparePanel, #compareWrap, #recDetail,
+    #nodeDetailBox, #otherDetailBox, .rec-card, .process-box, .chk-wrap,
+    #guideOverlay, #reportOverlay, #glossOverlay, #clogOverlay,
+    #engineStatus, .gloss-jump { display: none !important; }
     body{background:#fff!important;color:#000!important}
+    .panel{padding:0!important;border:none!important;box-shadow:none!important;background:#fff!important}
+    .panel h2{display:none}
     .panel.p3{box-shadow:none!important;border:none!important;padding:0!important}
     .wrap{padding:0!important;display:block!important}
-    #chartArea{page-break-inside:avoid}
+    #chartArea, #cpkResult, .colorbar-wrap, .cpk-chart { page-break-inside: avoid }
+    .colorbar-wrap{border:none!important;padding:0!important;background:#fff!important}
+    .scroll{max-height:none!important;overflow:visible!important;border:none!important}
   }
 </style>
 </head>
@@ -364,7 +382,7 @@
 <header>
   <div class="head-row">
     <div>
-      <h1>🔧 设备问题共性分析 · 桑基图<span class="ver">v3.9.1</span></h1>
+      <h1>🔧 设备问题共性分析 · 桑基图<span class="ver">v3.10.0</span></h1>
       <p>上传数据表 → 自动识别表头 → 打钩选列 → 出图 · 离线版 · 无需安装任何软件 / 数据不出本机</p>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -393,7 +411,7 @@
   <div class="panel p1">
     <h2><span class="step">1</span> 数据<button class="panel-toggle" type="button">收起 ▴</button></h2>
     <div class="panel-body">
-    <textarea id="dataArea" placeholder="直接粘贴 CSV / Excel 复制出来的表格：&#10;&#10;料号,条码,注水阀,注水量-g,测试结果&#10;M0V405N00D-1,KJCHUZB01RU0001T1D+A466P,1,0.1108,PASS&#10;M0V405N00D-1,KJCHUZB05NK0001T1D+A461P,3,0.1111,FAIL&#10;&#10;（列名任意、列数不限，只需首行是列名）&#10;或点击下方按钮选择文件 / 把文件拖进来"></textarea>
+    <textarea id="dataArea" aria-label="粘贴或输入数据表格（首行为列名，逗号或制表符分隔）" placeholder="直接粘贴 CSV / Excel 复制出来的表格：&#10;&#10;料号,条码,注水阀,注水量-g,测试结果&#10;M0V405N00D-1,KJCHUZB01RU0001T1D+A466P,1,0.1108,PASS&#10;M0V405N00D-1,KJCHUZB05NK0001T1D+A461P,3,0.1111,FAIL&#10;&#10;（列名任意、列数不限，只需首行是列名）&#10;或点击下方按钮选择文件 / 把文件拖进来"></textarea>
     <div id="parseInfo" class="parseinfo"></div>
     <div style="margin-top:10px">
       <button id="btnLoad">解析表格</button>
@@ -401,7 +419,7 @@
       <button id="btnClear" class="sec">清空</button>
     </div>
     <div class="dropzone" id="dropzone">📂 点击选择文件，或直接把文件拖到这里，<br><span style="font-size:11px">支持 .csv / .xlsx / .xls（自动识别表头）</span></div>
-    <input type="file" id="fileInput" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none">
+    <input type="file" id="fileInput" aria-label="选择本地的 CSV / Excel 数据文件" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none">
     <div class="hint">💡 没有现成数据？点「加载示例数据」先体验。</div>
     </div>
   </div>
@@ -489,18 +507,18 @@
       </div>
       <div style="display:flex;align-items:center;gap:10px;margin-top:6px;flex-wrap:wrap">
         <button class="sec" id="btnTimePlay" style="padding:4px 14px;font-size:12px;margin:0">▶ 播放</button>
-        <input type="range" id="timeSlider" min="0" max="100" value="100" style="flex:1;min-width:160px;accent-color:var(--c-primary)">
+        <input type="range" id="timeSlider" aria-label="时间演化：只看按时间排序后的前 N% 数据" min="0" max="100" value="100" style="flex:1;min-width:160px;accent-color:var(--c-primary)">
         <span class="hint" id="timeSliderLabel" style="min-width:42px;text-align:right">100%</span>
       </div>
       <div class="process-note">拖动滑条 = 只看前 N% 数据（按时间列排序），红色根因从哪一刻开始出现、何时恶化，一目了然。播放自动从 0 推进到 100%。</div>
     </div>
 
-    <!-- ============ CPK 联合分析面板 ============ -->
+    <!-- ============ Cpk 联合分析面板 ============ -->
     <details id="cpkBox" style="margin-top:14px">
-      <summary>📐 CPK 过程能力分析（联合判定）</summary>
+      <summary>📐 Cpk 过程能力分析（联合判定）</summary>
       <div class="hint" style="margin:6px 0 10px">
         点击图上任意节点（如红色型号 / 参数区间 / NG），自动筛选出该子集。<br>
-        对比<b>「当前筛选 / 全量 / 仅 OK / 仅 NG」</b>的 CPK：子集 CPK 低 → 该参数确有偏移 / 发散；CPK 正常 → 参数没问题，NG 另有其因。
+        对比<b>「当前筛选 / 全量 / 仅 OK / 仅 NG」</b>的 Cpk：子集 Cpk 低 → 该参数确有偏移 / 发散；Cpk 正常 → 参数没问题，NG 另有其因。
       </div>
 
       <div class="section-title">数据范围（点击图上节点会自动切到「当前筛选」）</div>
@@ -512,7 +530,7 @@
         <label>下限 LSL<input type="number" id="cpkLsl" step="any" placeholder="留空=μ-3σ"></label>
         <label>上限 USL<input type="number" id="cpkUsl" step="any" placeholder="留空=μ+3σ"></label>
       </div>
-      <button id="btnCpk">📐 计算 CPK</button>
+      <button id="btnCpk">📐 计算 Cpk</button>
       <span class="hint" style="display:inline-block;margin-left:6px">规格限 LSL/USL 请填图纸 / 客户标准值，留空则用 μ±3σ 试算占位。</span>
       <div id="cpkResult" style="margin-top:10px"></div>
     </details>
@@ -520,7 +538,7 @@
   </div>
 </div>
 
-<footer>equipment-failure-commonality v3.9.1 · 设备问题共性分析 · 离线版 · 数据仅在你的浏览器内处理，不会上传任何内容 · <a href="https://github.com/GTX950L/equipment-failure-commonality" target="_blank" rel="noopener" style="color:var(--c-primary);text-decoration:none">GitHub 仓库</a></footer>
+<footer>equipment-failure-commonality v3.10.0 · 设备问题共性分析 · 离线版 · 数据仅在你的浏览器内处理，不会上传任何内容 · <a href="https://github.com/GTX950L/equipment-failure-commonality" target="_blank" rel="noopener" style="color:var(--c-primary);text-decoration:none">GitHub 仓库</a></footer>
 
 <div id="toast"></div>
 
@@ -546,7 +564,7 @@
     var t = plotTheme();
     document.querySelectorAll(".js-plotly-plot").forEach(function(gd){
       try{
-        var upd = { paper_bgcolor: t.paper, "font.color": t.font };
+        var upd = { paper_bgcolor: t.paper, plot_bgcolor: t.plot, "font.color": t.font };
         if(gd._fullLayout && gd._fullLayout.xaxis) upd["xaxis.gridcolor"] = t.grid;
         if(gd._fullLayout && gd._fullLayout.yaxis) upd["yaxis.gridcolor"] = t.grid;
         Plotly.relayout(gd, upd);
@@ -611,7 +629,7 @@
       var s = document.createElement("script");
       s.src = src;
       s.onload = function(){ libLoading[src] = { done: true }; resolve(); };
-      s.onerror = function(){ libLoading[src] = null; reject(new Error("加载失败: " + src)); };
+      s.onerror = function(){ libLoading[src] = null; reject(new Error("加载失败：" + src)); };
       document.head.appendChild(s);
     });
   }
@@ -634,7 +652,7 @@
     var i = 0;
     return new Promise(function(resolve, reject){
       function next(){
-        if(i >= sources.length){ reject(new Error("加载 " + globalName + " 引擎失败(已尝试 " + sources.length + " 个来源, 请检查网络后重试)")); return; }
+        if(i >= sources.length){ reject(new Error("加载 " + globalName + " 引擎失败(已尝试 " + sources.length + " 个来源，请检查网络后重试）")); return; }
         var src = sources[i++];
         var timer = setTimeout(function(){
           // 单个来源超时 → 移除脚本节点, 试下一个
@@ -744,11 +762,11 @@
             loadData(header, rows, name);
           }catch(err){
             if(window.console) console.error("[Excel 解析]", err);
-            setInfo("Excel 解析失败: "+err.message, "warn");
+            setInfo("Excel 解析失败："+err.message, "warn");
           }
         };
         reader.readAsArrayBuffer(file);
-      }).catch(function(err){ setInfo("Excel 解析引擎加载失败: "+err.message, "warn"); });
+      }).catch(function(err){ setInfo("Excel 解析引擎加载失败："+err.message, "warn"); });
     } else {
       // CSV: 自动尝试 GBK / UTF-8
       var r2 = new FileReader();
@@ -779,6 +797,24 @@
     state.cpkScope = "all";
     state.cpkResult = null;
     state._timeSorted = false;   // 新数据需重新按时间列排序(时间演化滑条依赖)
+    state.layerLabelMap = null;  // 出图时保存的逐行层标签, 换数据即失效
+    // 跨数据集复位: 规格限与工序顺序都是"针对上一份数据填的输入", 换数据后继续沿用会静默算错。
+    // 实测: 数据集 A 填了 LSL=0.1000/USL=0.1200 并设了 6 道工序 → 切到表头完全不同的数据集 B 后,
+    // 规格限原样保留(且两表数值量级相近时"看着还能用", 最危险)、工序列表仍显示 B 里不存在的 6 个列名。
+    var resetNotes = [];
+    var hadSpec = $("cpkLsl").value.trim() !== "" || $("cpkUsl").value.trim() !== "";
+    if(hadSpec){
+      $("cpkLsl").value = "";
+      $("cpkUsl").value = "";
+      resetNotes.push("已清空上一份数据的规格限 LSL / USL，请按当前数据重新填写");
+    }
+    if(state.processOrder && state.processOrder.length){
+      var keepCols = state.processOrder.filter(function(c){ return header.indexOf(c) >= 0; });
+      var droppedProc = state.processOrder.length - keepCols.length;
+      state.processOrder = keepCols;
+      if(droppedProc) resetNotes.push("已移除 " + droppedProc + " 个不属于当前表头的工序列");
+    }
+    showResetTip(resetNotes);
     $("panelSel").style.display = "";
     setInfo("已载入「"+(name||"粘贴数据")+"」："+rows.length.toLocaleString()+" 行 × "+header.length+" 列", "ok");
     // 小屏优化: 数据已载入, 自动收起「数据」面板给选列/出图腾空间(可点标题旁按钮展开)
@@ -814,6 +850,7 @@
       var cfg = {
         source: sourceCol(), result: resultCol(), params: params, ng: ngVals,
         topN: $("selTopN").value, bins: $("selBins").value, colorMode: state.colorMode,
+        processOrder: (state.processOrder || []).slice(),
       };
       localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
     }catch(e){ /* 隐私模式等场景忽略 */ }
@@ -849,6 +886,11 @@
           if(ngSet.has(String(b.value).trim().toUpperCase())) b.checked = true;
         });
       }
+      // 工序顺序(仅恢复仍存在的列)。必须在 loadData 随后的 renderParams() 之前写入 state，
+      // 该函数会据此重绘工序列表与下拉选项。
+      if(Array.isArray(cfg.processOrder)){
+        state.processOrder = cfg.processOrder.filter(function(c){ return state.header.indexOf(c) >= 0; });
+      }
       warnIfHighCardinalitySource();
       // 注意: 不在此处 setInfo——loadData 的"已载入 xxx"提示更优先, 恢复配置是静默的
       return true;
@@ -859,6 +901,24 @@
     var el = $("parseInfo");
     el.textContent = msg;
     el.className = "parseinfo " + (cls||"");
+  }
+
+  // 换数据集时的复位提示条: 挂在 Cpk 面板顶部(离开左侧 parseInfo, 因为那里会被其它提示覆盖),
+  // 用户第一次编辑规格限后自动消失
+  function showResetTip(msgs){
+    var tip = document.getElementById("dataResetTip");
+    if(!msgs || !msgs.length){ if(tip) tip.remove(); return; }
+    if(!tip){
+      tip = document.createElement("div");
+      tip.id = "dataResetTip";
+      tip.className = "hint";
+      tip.style.color = "var(--mar)";
+      tip.style.margin = "4px 0 8px";
+      var anchor = document.getElementById("cpkScope");
+      if(anchor && anchor.parentNode) anchor.parentNode.insertBefore(tip, anchor);
+      else document.getElementById("cpkBox").appendChild(tip);
+    }
+    tip.innerHTML = "⚠ 换数据集已自动复位：" + msgs.join("；") + "（沿用上一份数据的输入会静默算错，因此不再保留）";
   }
 
   // ---------- 表头识别表 ----------
@@ -952,6 +1012,17 @@
 
   function renderParams(){
     var list = $("paramList");
+    // 重建前快照已勾选的列名。否则改「数值分箱数 / 源列 / 结果列」时(三者都会调本函数)
+    // 用户的全部勾选会被静默清空 —— 实测: demo 自动推荐 5 列后把分箱数 5→6, 勾选数变成 0,
+    // 而分箱数与"哪些列可当参数"毫无关系。首次渲染(prevChecked 为 null)仍默认全部不打勾。
+    var prevChecked = null;
+    if(list){
+      var oldBoxes = list.querySelectorAll("input[type=checkbox]");
+      if(oldBoxes.length){
+        prevChecked = {};
+        oldBoxes.forEach(function(b){ if(b.checked) prevChecked[b.value] = true; });
+      }
+    }
     list.innerHTML = "";
     var cands = paramCandidates();
     if(!cands.length){ list.innerHTML = '<div class="empty-tip">没有可选的参数列（源列和结果列占了全部列）</div>'; return; }
@@ -964,7 +1035,7 @@
       '<button class="chip sel" data-f="all">全部</button>' +
       '<button class="chip" data-f="checked">已勾选</button>' +
       '<button class="chip" data-f="rec">推荐列</button>' +
-      '<input type="search" id="paramSearch" placeholder="🔍 搜参数名…" autocomplete="off">' +
+      '<input type="search" id="paramSearch" aria-label="按列名搜索参数列" placeholder="🔍 搜参数名…" autocomplete="off">' +
       '<span class="hint" id="paramCount" style="margin-left:6px"></span>';
     list.appendChild(filterBar);
     // 按表头顺序展示（不排序、不自动勾选）
@@ -978,7 +1049,8 @@
       var cb = document.createElement("input");
       cb.type = "checkbox";
       cb.value = col;
-      cb.checked = false; // 默认全部不打勾，由用户手动选择
+      // 保留重建前已勾选的列(仍存在于当前表头); 首次渲染默认全部不打勾
+      cb.checked = !!(prevChecked && prevChecked[col]);
       label.appendChild(cb);
       var type = colType(state.header, col);
       label.appendChild(document.createTextNode(" "+col+" "));
@@ -1037,7 +1109,7 @@
       '<div style="margin-top:8px">' +
       '<div class="process-title" style="font-size:12px;font-weight:400;color:var(--muted)">预设模板：' + tplBtns + '</div>' +
       '<div class="process-row">' +
-        '<select id="selProcessCol" title="按实际工序先后选择参数列，第一道工序在前"></select>' +
+        '<select id="selProcessCol" aria-label="选择要加入工序顺序的参数列" title="按实际工序先后选择参数列，第一道工序在前"></select>' +
         '<button class="sec" id="btnAddProcess">添加 ↓</button>' +
         '<button class="sec" id="btnClearProcess">清空</button>' +
       '</div>' +
@@ -1260,7 +1332,7 @@
     }
     // 时段效应: 自动检测时间列
     if(ngVals.length){
-      var timeCol = state.header.filter(function(c){ return /时间|时刻|date|time/i.test(c) && c !== resultCol() && c !== sourceCol(); })[0];
+      var timeCol = state.header.filter(function(c){ return SankeyCore.isTimeColumnName(c) && c !== resultCol() && c !== sourceCol(); })[0];
       if(timeCol){
         var tb = SankeyCore.timeBandStats(state.rows, timeCol, resultCol(), ngVals);
         if(tb.usable){
@@ -1338,22 +1410,46 @@
     var items = Object.keys(counts).map(function(k){ return counts[k]; });
     if(!items.length){ list.innerHTML = '<div class="empty-tip">结果列没有数据</div>'; return; }
 
-    // 自动识别"不良"值: 优先关键词(NG/FAIL/不良...), 否则勾少数派
-    var badKw = ["NG","FAIL","NG_","FAIL_","不良","不合格","REJECT","降级","异常","NG(FAIL)"];
-    var autoKeys = {};
-    items.forEach(function(u){
-      if(badKw.some(function(k){ return u.key.indexOf(k) >= 0; })) autoKeys[u.key] = true;
-    });
-    if(!Object.keys(autoKeys).length){
-      // 无关键词命中时的退化策略:
-      // - 恰好 2 个取值 → 勾少数派(通常为 不良/正常 二分类, 少数派更可能是不良)
-      // - 多于 2 个取值 → 不再自动勾选, 避免把某个次要值误当成"不良"
-      //   注: items 必须原地排序(原实现 items.slice().sort() 结果被丢弃, 取 items[0] 是原始顺序首项导致勾错)
-      if(items.length === 2){
-        items.sort(function(a,b){ return a.count - b.count; });
-        if(items.length) autoKeys[items[0].key] = true;
+    // 自动识别"不良"值: 优先关键词(NG/FAIL/不良...), 否则勾少数派。
+    // 三个防呆点(均为实测踩到的坑):
+    //  ① 否定前缀: 结果列取值「异常 / 无异常」时两者都含"异常"子串, 旧实现会把两个值都勾成
+    //     不良 → NG 率 100% → 智能推荐找不到可区分列 → 点出图后图表区静默停在加载态;
+    //  ② 英文短词必须词边界匹配: TESTING / PROCESSING / LONG / RING 都含 "NG" 子串;
+    //  ③ 全覆盖保护: 若命中的值覆盖了结果列的全部取值, 说明识别反了, 退回"少数派"策略。
+    var badKwCn = ["不良", "不合格", "异常", "降级", "报废", "拒收", "缺陷"];
+    var badKwEn = ["NG", "FAIL", "REJECT", "SCRAP"];
+    var stripNeg = function(key){
+      var m = String(key).match(/^(无|未|非|不)+/);
+      return m ? String(key).slice(m[0].length) : null;
+    };
+    var isNegated = function(key){
+      var rest = stripNeg(key);
+      if(rest === null) return false;
+      return badKwCn.concat(badKwEn).some(function(k){
+        var kk = String(k).toUpperCase();
+        return rest.indexOf(kk) >= 0 && rest.length <= kk.length + 2;   // "无异常"/"无NG" 是否定, "无关异常" 不是
+      });
+    };
+    var matched = items.filter(function(u){
+      if(isNegated(u.key)) return false;
+      var hit = badKwCn.some(function(k){ return u.key.indexOf(String(k).toUpperCase()) >= 0; });
+      if(!hit){
+        hit = badKwEn.some(function(k){
+          return new RegExp("(^|[^A-Z0-9])" + String(k).toUpperCase() + "([^A-Z0-9]|$)").test(u.key);
+        });
       }
+      return hit;
+    });
+    var autoKeys = {};
+    if(matched.length && matched.length < items.length){
+      matched.forEach(function(u){ autoKeys[u.key] = true; });
+    } else if(items.length === 2){
+      // 无关键词命中(或命中覆盖了全部取值)时的退化策略: 恰好 2 个取值 → 勾少数派
+      // 注: items 必须原地排序(原实现 items.slice().sort() 结果被丢弃, 取 items[0] 是原始顺序首项导致勾错)
+      items.sort(function(a,b){ return a.count - b.count; });
+      autoKeys[items[0].key] = true;
     }
+    // 多于 2 个取值且无关键词命中 → 不再自动勾选, 避免把某个次要值误当成"不良"
 
     // DocumentFragment 批量插入, 避免结果值多时逐个 appendChild 触发布局重排
     var frag = document.createDocumentFragment();
@@ -1372,9 +1468,13 @@
     var chosen = items.filter(function(u){ return autoKeys[u.key]; }).map(function(u){ return u.display; }).join(" / ");
     var note = document.createElement("div");
     note.className = "hint";
-    note.textContent = chosen
-      ? "自动识别「" + chosen + "」为不良值，可在上方手动调整。"
-      : "未识别到不良值关键词，且结果取值不止两类，已留空——请手动勾选不良值。";
+    if(chosen){
+      note.textContent = "自动识别「" + chosen + "」为不良值，可在上方手动调整。";
+    } else if(items.length === 1){
+      note.textContent = "结果列只有 1 种取值（" + items[0].display + "），无法区分不良 —— 请确认「结果列」是否选对。";
+    } else {
+      note.textContent = "未识别到不良值关键词（结果取值共 " + items.length + " 类），已留空——请手动勾选不良值。";
+    }
     list.appendChild(note);
   }
 
@@ -1416,11 +1516,10 @@
     }
   }
 
-  // p 值格式化（核心已用 Fisher 精确检验 / Fisher z 变换算出）
+  // p 值格式化：口径统一由核心层 SankeyCore.pText 提供
+  // （包含下溢保护 —— 旧实现在 p 下溢为 0 时会显示 "p=0.0e+0"，而 p 不可能恰好为 0）
   function pFmt(p){
-    if(p === undefined || p === null || isNaN(p)) return "";
-    if(p < 0.001) return "p<0.001";
-    return "p=" + p.toFixed(3);
+    return SankeyCore.pText(p);
   }
 
   // ---------- 数据质量报告 + NG 率漂移 ----------
@@ -1479,6 +1578,13 @@
     lines.push("数据规模：" + state.rows.length.toLocaleString() + " 行 × " + state.header.length + " 列；源列=" + (sourceCol() || "—") + "；结果列=" + (resultCol() || "—") + "；不良值=" + (ngVals.join(" / ") || "—"));
     var dq = SankeyCore.dataQualityReport(state.rows, state.header, resultCol(), ngVals.length ? ngVals : ["FAIL"]);
     lines.push("整体 NG 率：" + (dq.ngRate * 100).toFixed(2) + "%");
+    // NG 口径提醒: 未勾选的取值会被按 OK 计入, 报告里必须写清, 否则"整体 NG 率"会被误读
+    var uncRows = SankeyCore.unclassifiedResultValues(state.rows, resultCol(), ngVals);
+    if(uncRows.length){
+      lines.push("⚠ NG 口径提醒：结果列里 " +
+        uncRows.slice(0, 5).map(function(u){ return "「" + u.value + "」" + u.n + " 条"; }).join("、") +
+        "未勾选为不良，已被按 OK 计入 —— 若它们也算不良，上方 NG 率偏低。");
+    }
     // 勾选参数
     var params = [];
     var boxes = $("paramList");
@@ -1527,7 +1633,7 @@
     // 时段效应
     lines.push("");
     lines.push("## 四、时段 / 班次效应");
-    var timeCol = state.header.filter(function(c){ return /时间|时刻|date|time/i.test(c) && c !== resultCol(); })[0];
+    var timeCol = state.header.filter(function(c){ return SankeyCore.isTimeColumnName(c) && c !== resultCol(); })[0];
     if(timeCol){
       var tb = SankeyCore.timeBandStats(state.rows, timeCol, resultCol(), ngVals.length ? ngVals : ["FAIL"]);
       if(tb.usable){
@@ -1539,9 +1645,53 @@
           "；若显著高于其他时段，优先排查该班次/时段的设备与操作。");
       } else lines.push("时间列「" + timeCol + "」可解析样本过少，未做时段分析。");
     } else lines.push("未检测到时间列，跳过时段分析。");
+    // Cpk 子集能力对比 —— 「点红色节点 → 看子集 Cpk → 判定是不是根因」是本工具的主工作流,
+    // 但旧版报告只到「时段效应」就跳结论, 用户还得手动把 Cpk 抄进去。
+    lines.push("");
+    lines.push("## 五、Cpk 子集能力对比");
+    var cpkParam = $("cpkParam") ? $("cpkParam").value : "";
+    if(!cpkParam){
+      lines.push("当前没有可分析的数值列，跳过。");
+    } else {
+      var lslRawR = $("cpkLsl").value.trim(), uslRawR = $("cpkUsl").value.trim();
+      var lslNumR = (lslRawR !== "" && isFinite(parseFloat(lslRawR))) ? parseFloat(lslRawR) : null;
+      var uslNumR = (uslRawR !== "" && isFinite(parseFloat(uslRawR))) ? parseFloat(uslRawR) : null;
+      var allVR = numericValues(state.rows, cpkParam);
+      if(allVR.length < 2){
+        lines.push("参数「" + cpkParam + "」有效数值不足 2 个，无法计算。");
+      } else {
+        var baseR = SankeyCore.calcCpK(allVR, null, null);
+        var useLsl = lslNumR !== null ? lslNumR : (baseR.mean - 3 * baseR.sd);
+        var useUsl = uslNumR !== null ? uslNumR : (baseR.mean + 3 * baseR.sd);
+        var realSpec = (lslNumR !== null && uslNumR !== null);
+        lines.push("参数：" + cpkParam + "；LSL=" + (realSpec ? fmt(useLsl, 4) : "μ−3σ 试算") +
+          "；USL=" + (realSpec ? fmt(useUsl, 4) : "μ+3σ 试算") +
+          (realSpec ? "" : "（规格限未填，以下 Cpk 仅供参考，不构成判级）"));
+        if(state.cpkScope === "filter" && state.filter){
+          lines.push("当前筛选条件：" + state.filter.col + " = " + String(state.filter.value).split("\u0000OR\u0000").join(" / "));
+        }
+        var scopePairs = [
+          ["全量", state.rows],
+          ["当前筛选", (state.cpkScope === "filter" && state.filter)
+            ? applyFilter(state.rows, state.filter.col, state.filter.value, state.filter.layerIdx) : null],
+          ["仅 OK", getOkRows()],
+          ["仅 NG", getNgRows()],
+        ];
+        scopePairs.forEach(function(pair){
+          if(!pair[1]) return;
+          var s = SankeyCore.calcCpK(numericValues(pair[1], cpkParam), useLsl, useUsl);
+          var level = SankeyCore.verdictForCpk(s.cpk);
+          var judged = !s.usable ? "无法判定（样本不足或数据无波动）"
+            : (realSpec ? level.level + " · " + level.text : "试算");
+          lines.push("- " + pair[0] + "：n=" + s.n + "，μ=" + fmt(s.mean, 4) + "，σ=" + fmt(s.sd, 5) +
+            "，Cp=" + fmt(s.cp, 3) + "，Cpk=" + fmt(s.cpk, 3) + " → " + judged);
+        });
+        lines.push("判读：若「当前筛选」Cpk 明显低于「全量」且为 C/D 级 → 红色路径的参数确有偏移/发散，是系统性根因；若 Cpk 正常但 NG 率仍高 → 参数没问题，NG 另有其因（查批次/时段/操作）。");
+      }
+    }
     // 结论模板
     lines.push("");
-    lines.push("## 五、结论与措施");
+    lines.push("## 六、结论与措施");
     lines.push("- 红色分叉起点层：______（点桑基图红色节点可下钻验证）");
     lines.push("- 疑似根因：______（对照上方规则 / 组合 / 时段）");
     lines.push("- 建议措施：①______ ②______ ③______");
@@ -1582,7 +1732,7 @@
       var ngVals = currentNgVals();
       var snap = {
         app: "equipment-failure-commonality",
-        version: "v3.9.1",
+        version: "v3.10.0",
         time: new Date().toISOString(),
         source: sourceCol(), result: resultCol(), ng: ngVals, params: params,
         processOrder: state.processOrder || [],
@@ -1631,10 +1781,31 @@
         break;
       }
     }
+    // ---- 结果列: 关键词 + 唯一值数 联合打分 ----
+    // 旧实现按表头顺序取「第一个关键词命中」, 实测表头「不良现象/条码/注水阀/测试结果」会把
+    // 文本描述列「不良现象」（唯一值 1 个）选成结果列, 随后自动不良值为空、流程直接卡住。
+    // 判定列的本质特征: 取值少（2~10 类）且类别数远小于行数 —— 以此为打分主轴, 关键词只做加分。
+    var scoreResultCol = function(col){
+      if(col === sc) return -1;                       // 源列不能再当结果列
+      var uniq = srcUniq(col);
+      var n = state.rows.length;
+      if(uniq < 2 || uniq > 10) return -1;            // 单值无法区分; 类别过多不像判定列
+      var s = 0;
+      if(uniq / Math.max(1, n) <= 0.3) s += 2;
+      if(uniq <= 4) s += 1;                           // OK/NG 二分类最常见
+      var low2 = String(col).toLowerCase();
+      if(resKw.some(function(k){ return low2.indexOf(k) >= 0; }) ||
+         resKwEnRe.some(function(re){ return re.test(low2); })) s += 3;
+      return s;
+    };
+    var bestScore = 0;
     for(var j=0;j<state.header.length;j++){
-      var low2 = state.header[j].toLowerCase();
-      if(!rc && (resKw.some(function(k){ return low2.indexOf(k) >= 0; }) ||
-                 resKwEnRe.some(function(re){ return re.test(low2); }))) rc = state.header[j];
+      var sj = scoreResultCol(state.header[j]);
+      if(sj > bestScore){ bestScore = sj; rc = state.header[j]; }
+    }
+    if(!rc){
+      // 没有任何列像判定列 → 不随便挑一个, 留空并提示用户自己选
+      setInfo("未能自动识别「结果列」——请在上方手动选择哪一列是 NG/OK（或 PASS/FAIL）判定列", "warn");
     }
     if(sc) $("selSource").value = sc;
     if(rc) $("selResult").value = rc;
@@ -1662,7 +1833,7 @@
       state.rows.forEach(function(r){ s.add(String(r[c] === null || r[c] === undefined ? "" : r[c])); });
       return s.size >= 2 && s.size <= 10;
     });
-    var timeCols = state.header.filter(function(c){ return /时间|时刻|date|time/i.test(c) && c !== resultCol() && c !== sourceCol(); });
+    var timeCols = state.header.filter(function(c){ return SankeyCore.isTimeColumnName(c) && c !== resultCol() && c !== sourceCol(); });
     cands = cands.concat(timeCols);
     var sel = $("cmpCol");
     sel.innerHTML = "";
@@ -1674,7 +1845,7 @@
   function fillCmpOptions(){
     var col = $("cmpCol").value;
     var opts = [];
-    if(/时间|时刻|date|time/i.test(col)){ opts = ["夜班(22-8)", "上午(8-12)", "下午(12-18)", "晚班(18-22)"]; }
+    if(SankeyCore.isTimeColumnName(col)){ opts = ["夜班(22-8)", "上午(8-12)", "下午(12-18)", "晚班(18-22)"]; }
     else {
       var s = new Set();
       state.rows.forEach(function(r){ s.add(String(r[col] === null || r[col] === undefined ? "" : r[col])); });
@@ -1690,7 +1861,7 @@
     });
   }
   function cmpRowsOf(col, val){
-    if(/时间|时刻|date|time/i.test(col)){
+    if(SankeyCore.isTimeColumnName(col)){
       var m = val.match(/(\d+)-(\d+)/);
       if(!m) return [];
       var lo = parseInt(m[1], 10), hi = parseInt(m[2], 10);
@@ -1733,9 +1904,19 @@
       '</div>';
     ["A", "B"].forEach(function(which, i){
       var data = i === 0 ? ra : rb;
+      // 双图并排时每张图只有容器的一半宽, 标签更容易压字 → 同样按层内节点数收敛
+      var maxN = 1;
+      [sourceCol()].concat(params).forEach(function(c, ci){
+        var vals = data.map(function(r){ return (r[c] === null || r[c] === undefined) ? "" : r[c]; });
+        var uniq = new Set(vals).size;
+        var cnt = ci === 0 ? (uniq <= topN ? uniq : topN + 1) : new Set(SankeyCore.prepareLayer(vals, bins, 30)).size;
+        if(cnt > maxN) maxN = cnt;
+      });
+      var cmpFont = maxN > 14 ? 9 : maxN > 8 ? 10 : 11;
       var res = SankeyCore.buildSankey({
         data: data, sourceCol: sourceCol(), paramCols: params, resultCol: resultCol(),
         ngValues: ngVals, topN: topN, bins: bins, colorMode: state.colorMode,
+        labelLen: maxN > 8 ? { prefix: 6, suffix: 3 } : null,
       });
       if(!res) return;
       var L = res.layers.length;
@@ -1749,23 +1930,23 @@
         type: "sankey",
         arrangement: "snap",
         node: {
-          pad: 10, thickness: 12,
+          pad: maxN > 14 ? 4 : 8, thickness: 10,
           x: nodeX,
           line: { color: "black", width: 0.5 },
           label: res.nodes.label,
           color: res.nodes.color,
           customdata: res.nodes.customdata,
-          hovertemplate: "%{customdata[2]} = %{label}<br>NG 占比: %{customdata[0]:.1%} · n=%{customdata[4]}（NG %{customdata[5]}）<extra></extra>",
+          hovertemplate: "%{customdata[2]} = %{label}<br>NG 率：%{customdata[0]:.1%} · n=%{customdata[4]}（NG %{customdata[5]}）<extra></extra>",
         },
         link: {
           source: res.links.source, target: res.links.target, value: res.links.value,
           color: res.links.color,
-          hovertemplate: "%{source.label} → %{target.label}<br>样本数: %{value}<extra></extra>",
+          hovertemplate: "%{source.label} → %{target.label}<br>样本数：%{value}<extra></extra>",
         },
       };
       var layout = {
         title: { text: (i === 0 ? "组 A" : "组 B") + " · NG 率 " + (res.baselineNg * 100).toFixed(1) + "%", x: 0.5, font: { size: 13, color: plotTheme().title } },
-        font: { family: "Microsoft YaHei, Arial", size: 10, color: plotTheme().font },
+        font: { family: "Microsoft YaHei, Arial", size: cmpFont, color: plotTheme().font },
         height: 400,
         margin: { l: 8, r: 8, t: 44, b: 8 },
         paper_bgcolor: plotTheme().paper,
@@ -1774,20 +1955,33 @@
     });
   }
 
+  // 出图前置校验失败时的统一反馈：同时写「左侧数据面板」与「图表区」。
+  // 只写 parseInfo 的话，用户视线所在的图表区会永久停在「⏳ 正在加载绘图引擎…」，
+  // 既不知道失败原因、也不知道下一步做什么。
+  function plotBlocked(msg){
+    setInfo(msg, "warn");
+    var area = $("chartArea");
+    if(area) area.innerHTML =
+      '<div class="empty-tip" style="padding:40px 20px">' +
+      '<div style="font-size:26px;margin-bottom:10px">⚠️</div>' +
+      '<div>' + esc(msg) + '</div>' +
+      '<div style="margin-top:10px;font-size:12px;color:var(--muted)">按提示调整后，再点「🚀 生成桑基图」。</div></div>';
+  }
+
   function plotSankey(rows){
     // rows: 可选, 传入数据子集(时间演化滑条用); 不传 = 全量
     rows = rows || state.rows;
     var isTime = rows !== state.rows;   // 时间演化重绘: 跳过弹窗与配置保存
-    if(!state.header.length){ if(!isTime) setInfo("请先加载数据", "warn"); return; }
+    if(!state.header.length){ if(!isTime) plotBlocked("请先加载数据（粘贴表格，或把 CSV / Excel 文件拖进来）"); return; }
     if(typeof SankeyCore === "undefined" || !SankeyCore){
-      if(!isTime) setInfo("核心逻辑(sankey_core.js)加载失败，已自动重试——请稍候几秒再试，或刷新页面", "warn");
+      if(!isTime) plotBlocked("核心逻辑(sankey_core.js)加载失败，已自动重试——请稍候几秒再试，或刷新页面");
       return;
     }
     syncColorbarLabel();
     var params = [];
     var boxes = $("paramList").querySelectorAll("input[type=checkbox]");
     boxes.forEach(function(b){ if(b.checked) params.push(b.value); });
-    if(!params.length){ if(!isTime) setInfo("请至少勾选 1 个工序参数列", "warn"); return; }
+    if(!params.length){ if(!isTime) plotBlocked("请至少勾选 1 个工序参数列——在面板②里打钩，或点「✨ 智能推荐」自动选"); return; }
     // 若配置了工序顺序: 参数层按工序先后排列(工序中的列在前按序, 未配置的列保持原顺序排后)
     if(state.processOrder && state.processOrder.length){
       var poMap = {};
@@ -1801,8 +1995,49 @@
 
     var ngVals = [];
     $("ngList").querySelectorAll("input[type=checkbox]").forEach(function(b){ if(b.checked) ngVals.push(b.value); });
-    if(!ngVals.length){ if(!isTime) setInfo("请至少勾选 1 个值作为「不良」", "warn"); return; }
-    if(!rows.length){ if(!isTime) setInfo("没有可绘制的数据", "warn"); return; }
+    if(!ngVals.length){ if(!isTime) plotBlocked("请至少勾选 1 个值作为「不良」——在面板②的「🚨 哪些值算「不良」？」里打钩"); return; }
+    if(!rows.length){ if(!isTime) plotBlocked("没有可绘制的数据（当前筛选或切片后为空）"); return; }
+
+    // 标签防压字的三个自适应参数。Plotly sankey 的节点垂直间距 = (可用高度 - pad×(n-1)) / n,
+    // 而标签字号固定 → 层内节点密集时标签必然互相压字(实测 1440px 6 对 / 1024px 23 对 /
+    // 375px 36 对, 最重重叠 53%)。这里按"最密层的节点数 + 容器宽度"收敛 pad / 字号 / 截断长度:
+    //  - pad 变小 → 单个节点更高 → 标签间距变大;
+    //  - 字号、缩略长度变小 → 标签本身更窄。
+    // 用轻量探针(直接数各层的唯一标签数)得到层内节点数, 不额外跑一遍 buildSankey。
+    var topNVal = parseInt($("selTopN").value, 10) || 6;
+    var binsVal = parseInt($("selBins").value, 10) || 5;
+    var maxNodesPerLayer = 1;
+    [sourceCol()].concat(params).forEach(function(c, ci){
+      var vals = rows.map(function(r){ return (r[c] === null || r[c] === undefined) ? "" : r[c]; });
+      var uniq = new Set(vals).size;
+      var cnt = ci === 0 ? (uniq <= topNVal ? uniq : topNVal + 1)
+                         : new Set(SankeyCore.prepareLayer(vals, binsVal, 30)).size;
+      if(cnt > maxNodesPerLayer) maxNodesPerLayer = cnt;
+    });
+    maxNodesPerLayer = Math.max(maxNodesPerLayer, 2);   // 结果层 1~2 个节点
+    var boxW = $("chartArea").clientWidth || 900;
+    var nodePad = maxNodesPerLayer > 22 ? 5 : maxNodesPerLayer > 14 ? 7 : maxNodesPerLayer > 9 ? 10 : 14;
+    var labelFont = maxNodesPerLayer > 22 ? 9 : maxNodesPerLayer > 14 ? 10 : maxNodesPerLayer > 9 ? 11 : 12;
+    if(boxW < 560 && labelFont > 10) labelFont = 10;
+    var nodeThickness = boxW < 560 ? 10 : 14;
+
+    // 横向预算: 各层均匀铺在容器宽度上, 单层可用宽度 = 层间距。
+    // 标签是从节点向右延伸的文字, 超出层间距就会压到下一层的标签上 ——
+    // 所以按「层间距 ÷ 单字宽」反推标签最大字数, 再据此裁剪缩略长度。
+    var layerCount = params.length + 2;                   // 源层 + 参数层 + 结果层
+    var layerGap = (boxW * 0.96) / Math.max(1, layerCount - 1);
+    var pxPerChar = Math.max(4, labelFont * 0.62);
+    var maxChars = Math.max(6, Math.floor((layerGap - 10) / pxPerChar));
+    var labelLen = null;
+    if(maxNodesPerLayer > 14 || maxChars < 19){
+      var half = Math.max(2, Math.floor((maxChars - 3) / 2));
+      labelLen = { prefix: half + 1, suffix: half, max: maxChars };
+    }
+    // 层间距过窄时任何文字都放不下(实测 1024px 视口下图宽仅 513px、7 层 → 层间距 82px):
+    // 此时直接不画节点标签, 改由 hover / 点击看完整取值, 并给出提示,
+    // 避免"为了有标签而画出一堆互相压字的文字"。
+    var hideLabels = layerGap < 100;
+    var labelMax = Math.max(4, Math.floor((layerGap - 6) / Math.max(4, labelFont * 0.95)));   // 层标题可容纳的汉字数
 
     var result = SankeyCore.buildSankey({
       data: rows,
@@ -1810,9 +2045,10 @@
       paramCols: params,
       resultCol: resultCol(),
       ngValues: ngVals,
-      topN: parseInt($("selTopN").value, 10),
-      bins: parseInt($("selBins").value, 10),
+      topN: topNVal,
+      bins: binsVal,
       colorMode: state.colorMode,
+      labelLen: labelLen,
     });
 
     if(!result){ $("chartArea").innerHTML = '<div class="empty-tip">没有可绘制的数据</div>'; return; }
@@ -1826,32 +2062,35 @@
       layer.indices.forEach(function(i){ nodeX[i] = x; });
     });
     var annotations = result.layers.map(function(layer, li){
+      var nm = String(layer.name);
+      if(nm.length > labelMax) nm = nm.slice(0, labelMax) + "…";
       return {
-        text: layer.name,
+        text: nm,
         x: layerX(li),
         y: 1.06,
         xref: "paper", yref: "paper",
         showarrow: false,
         xanchor: "center",
-        font: { size: 12, color: plotTheme().title },
+        font: { size: Math.max(10, Math.min(12, labelFont)), color: plotTheme().title },
       };
     });
 
-    // 注意: Plotly sankey 的 node.hovertemplate 不支持数组(会导致 hover 完全消失),
-    // 必须用单一字符串模板; 小样本警示文本放在 customdata[7](空串自动不显示)
+    // 注意: Plotly sankey 的 node.hovertemplate 不支持数组(会导致 hover 完全消失), 必须用单一字符串模板。
+    // 首行取值用 customdata[6](完整取值) 而不是 %{label} —— 窄屏隐藏节点标签后 hover 仍能看到完整内容。
+    // 小样本警示 / 置信区间 / 显著性分别是 customdata[7][8][9](空串自动不显示)。
+    var nodeLabels = hideLabels ? result.nodes.label.map(function(){ return ""; }) : result.nodes.label;
     var data = [{
       type: "sankey",
       arrangement: "snap",
       node: {
-        pad: 12, thickness: 14,
+        pad: nodePad, thickness: nodeThickness,
         x: nodeX,
         line: { color: "black", width: 0.5 },
-        label: result.nodes.label,
+        label: nodeLabels,
         color: result.nodes.color,
-        customdata: result.nodes.customdata, // [NG占比, 层索引, 列名, 筛选用值, n, ng, 完整取值, 警示, 95%区间, 显著性]
-        hovertemplate: "%{customdata[2]} = %{label}<br>" +
-          "NG 占比: %{customdata[0]:.1%} · 样本数: %{customdata[4]}（NG %{customdata[5]} 条）<br>" +
-          "完整取值: %{customdata[6]}%{customdata[7]}%{customdata[8]}%{customdata[9]}<extra></extra>",
+        customdata: result.nodes.customdata, // [NG率, 层索引, 列名, 筛选用值, n, ng, 完整取值, 警示, 95%置信区间, 显著性]
+        hovertemplate: "%{customdata[2]} = %{customdata[6]}<br>" +
+          "NG 率：%{customdata[0]:.1%} · 样本数：%{customdata[4]}（NG %{customdata[5]} 条）%{customdata[7]}%{customdata[8]}%{customdata[9]}<extra></extra>",
       },
       link: {
         source: result.links.source,
@@ -1859,22 +2098,35 @@
         value: result.links.value,
         color: result.links.color,
         // 注意: 不能设置 hoverinfo:"none"——它会禁用链路 hover, 导致 hovertemplate 不生效
-        hovertemplate: "%{source.label} → %{target.label}<br>样本数: %{value}<extra></extra>",
+        hovertemplate: "%{source.label} → %{target.label}<br>样本数：%{value}<extra></extra>",
       },
     }];
 
     var layout = {
       title: { text: result.title, x: 0.5 },
-      font: { family: "Microsoft YaHei, Arial", size: 12, color: plotTheme().font },
+      font: { family: "Microsoft YaHei, Arial", size: labelFont, color: plotTheme().font },
       height: 560,
       margin: { l: 10, r: 10, t: 70, b: 30 },
       paper_bgcolor: plotTheme().paper,
       annotations: annotations,
     };
 
-    $("chartArea").innerHTML = '<div id="chartBox"></div>';
-    Plotly.newPlot("chartBox", data, layout, { responsive: true, displaylogo: false });
+    // 重绘会重算分箱与统计 → 上一次的「节点下钻」与「其他节点明细」面板已经过期，
+    // 必须清掉，否则屏幕上留着按旧参数算出来的明细表格，用户会当成当前结果
+    var staleNd = document.getElementById("nodeDetailBox"); if(staleNd) staleNd.remove();
+    var staleOd = document.getElementById("otherDetailBox"); if(staleOd) staleOd.remove();
+
+    $("chartArea").innerHTML = '<div id="chartBox" role="img" tabindex="0"></div>';
+    Plotly.newPlot("chartBox", data, layout, { responsive: true, displaylogo: false }).then(function(){ applySmallSampleCue(); });
+    // 可访问性三件套(参考 WCAG + 各家数据可视化无障碍清单):
+    //  ① role="img" + aria-label 文字摘要 —— 屏幕阅读器用户至少能听到"这是什么图、结论是什么";
+    //  ② tabindex=0 —— 图表可被键盘聚焦, 不会成为 Tab 序列里的黑洞;
+    //  ③ 小样本节点加虚线描边 —— 置灰是纯颜色编码, 补一个非颜色线索(色觉障碍用户也分得出)。
+    $("chartBox").setAttribute("aria-label", buildChartSummary(result, params, hideLabels));
     state.cpkResult = result;
+    // 保存本次出图使用的「逐行层标签」: 点击节点筛选时直接复用, 避免用全量数据重新分箱
+    // 得到与图上不一致的标签(时间演化切片下会导致筛选 0 行)
+    state.layerLabelMap = result.rowLayerLabels || null;
     state.hlNode = -1;   // 新图重置高亮状态
     $("colorbar").style.display = "";
     bindSankeyClick();
@@ -1888,7 +2140,7 @@
       }
     }
 
-    // 出图后校验 CPK 筛选是否仍然有效（列被去掉则清掉筛选）
+    // 出图后校验 Cpk 筛选是否仍然有效（列被去掉则清掉筛选）
     var colsInPlot = [sourceCol()].concat(params).concat([resultCol()]);
     if(state.filter && colsInPlot.indexOf(state.filter.col) < 0){
       state.filter = null;
@@ -1901,16 +2153,31 @@
     if(isTime){
       timeInfo = "⏱ 时间演化：当前显示前 <b>" + Math.round(rows.length / state.rows.length * 100) + "%</b>（" + rows.length.toLocaleString() + " 条，按时间列排序）。";
     }
+    // NG 口径提醒: 结果列里"既没被勾成不良、也不像常规合格值"的取值会被静默计入 OK,
+    // 导致 NG 率偏低。不提示的话用户会把偏低的 NG 率当成真实不良率。
+    var unc = SankeyCore.unclassifiedResultValues ? SankeyCore.unclassifiedResultValues(rows, resultCol(), ngVals) : [];
+    var uncTip = "";
+    if(unc.length){
+      var uncTxt = unc.slice(0, 3).map(function(u){ return "「" + esc(u.value) + "」" + u.n.toLocaleString() + " 条"; }).join("、");
+      uncTip = "<br>🚨 <b>NG 口径提醒</b>：结果列里 " + uncTxt + " 未被勾选为不良，已<b>按 OK 计入</b>" +
+        (unc.length > 3 ? "（另有 " + (unc.length - 3) + " 个取值）" : "") +
+        " —— 若它们也算不良，请到「🚨 哪些值算「不良」？」补勾后重新出图。";
+    }
     $("statLine").innerHTML =
       (isTime ? timeInfo : "📊 共 " + state.rows.length.toLocaleString() + " 条记录，") +
-      "NG 占比 <b>" + (result.baselineNg*100).toFixed(1) + "%</b>，" +
+      "NG 率 <b>" + (result.baselineNg*100).toFixed(1) + "%</b>，" +
       params.length + " 层工序参数，源列「" + esc(sourceCol()) + "」保留 Top-" + $("selTopN").value +
-      "。<br>💡 点击图上任意节点：该节点路径会<b>高亮</b>，并在下方 CPK 面板自动对该子集做能力分析（支持导出筛选数据）。" +
-      "<br>⚠ 灰色节点 = NG 占比接近整体水平，或<b>样本不足（n&lt;5）</b>——后者颜色仅供参考，勿据此下根因结论。" +
+      "。" + uncTip +
+      (params.length > 4
+        ? "<br>🧩 提示：当前勾了 " + params.length + " 层参数，红线容易互相叠在一起（业界经验：桑基图参数层建议控制在 4 层以内）。只看某一条路径时，可先勾 3~4 列，或用「🔁 双图对比」按班次/机台分组看。"
+        : "") +
+      (hideLabels ? "<br>↔ 当前窗口较窄，节点标签已隐藏（悬停 / 点击节点看完整取值）。想看带标签的图：把窗口拉宽，或点「💾 下载 PNG」导出 1400px 大图。" : "") +
+      "<br>💡 点击图上任意节点：该节点路径会<b>高亮</b>，并在下方 Cpk 面板自动对该子集做能力分析（支持导出筛选数据）。" +
+      "<br>⚠ 灰色节点 = NG 率接近整体水平，或<b>样本不足（n&lt;5）</b>——后者颜色仅供参考，勿据此下根因结论。" +
       "<br>🔬 悬停节点可看 95% 置信区间与显著性：<b>显著偏高/偏低</b> = 与整体差异有统计意义（Fisher p&lt;0.05）。" +
       "<button class=\"gloss-jump\" onclick=\"openGlossAt('Fisher 精确检验')\">📖 术语</button>";
 
-    // 源层"其他"节点预警: 合并节点 NG 占比高于基线 2 倍且样本数足够时, 提示展开查看
+    // 源层"其他"节点预警: 合并节点 NG 率高于基线 2 倍且样本数足够时, 提示展开查看
     warnOtherNode(result);
 
     // 首次全量出图后初始化时间演化控制条
@@ -1929,7 +2196,7 @@
     var ctrl = $("timeCtrl");
     if(!ctrl) return;
     // 检测时间列(排除源列/结果列)
-    var timeCol = state.header.filter(function(c){ return /时间|时刻|date|time/i.test(c) && c !== resultCol() && c !== sourceCol(); })[0];
+    var timeCol = state.header.filter(function(c){ return SankeyCore.isTimeColumnName(c) && c !== resultCol() && c !== sourceCol(); })[0];
     if(!timeCol || state.rows.length < 100){ ctrl.style.display = "none"; return; }
     // 数据按时间列稳定排序(仅一次, 排序结果永久影响后续分析顺序, 但 buildSankey 不依赖行序)
     if(!state._timeSorted){
@@ -2010,7 +2277,7 @@
         var n = customdata[i][4];
         var ng = customdata[i][5];
         var baseline = result.baselineNg || 0;
-        // NG 占比 ≥ 基线 2 倍 且 NG 数 ≥ 3 时预警
+        // NG 率 ≥ 基线 2 倍 且 NG 数 ≥ 3 时预警
         if(ng >= 3 && ngRatio > baseline * 2 && baseline > 0){
           tip = document.createElement("div");
           tip.id = "otherWarnTip";
@@ -2107,6 +2374,7 @@
     });
     if(!result) return;
     state.cpkResult = result;
+    state.layerLabelMap = result.rowLayerLabels || null;
     state.hlNode = -1;   // 重绘颜色后清掉旧高亮
     syncColorbarLabel();
     var gd = document.querySelector(".js-plotly-plot");
@@ -2128,10 +2396,10 @@
   });
 
   $("btnPng").addEventListener("click", function(){
-    ensurePlotly().then(function(){ downloadImage("png", "sankey.png"); }).catch(function(e){ alert(e.message); });
+    ensurePlotly().then(function(){ downloadImage("png", datedName("桑基图", "png")); }).catch(function(e){ alert(e.message); });
   });
   $("btnSvg").addEventListener("click", function(){
-    ensurePlotly().then(function(){ downloadImage("svg", "sankey.svg"); }).catch(function(e){ alert(e.message); });
+    ensurePlotly().then(function(){ downloadImage("svg", datedName("桑基图", "svg")); }).catch(function(e){ alert(e.message); });
   });
 
   // 配色模式切换时同步图例文案（在出图前调用）
@@ -2140,7 +2408,7 @@
     if(!labels.length) return;
     if(state.colorMode === "binary"){
       labels[0].textContent = "蓝（OK 为主）";
-      labels[1].textContent = "以基线 NG 占比为界";
+      labels[1].textContent = "以基线 NG 率为界";
       labels[2].textContent = "红（NG 为主）";
     } else {
       labels[0].textContent = "蓝（合格为主）";
@@ -2149,6 +2417,46 @@
     }
   }
   // 在 plotSankey 里调用: 见出图函数开头
+
+  // ---------- 可访问性辅助: 图表文字摘要 + 小样本非颜色线索 ----------
+  // 参考: WCAG 2.2（1.4.3 文本对比 4.5:1 / 1.4.11 非文本对比 3:1）+ 各家「无障碍数据可视化清单」
+  // 三条通用原则: ① 不用颜色单独承载信息; ② 图表要有文字替代; ③ 交互元素要能被键盘触达。
+  function buildChartSummary(result, params, noLabels){
+    if(!result) return "";
+    var top = [];
+    var cd = result.nodes.customdata || [];
+    for(var i = 0; i < cd.length; i++){
+      var info = cd[i];
+      if(info[1] === 0 || info[3] === "其他") continue;      // 只看参数层, 忽略源列的「其他」
+      if(info[4] < 5) continue;                              // 样本太少不下结论
+      var ax = SankeyCore.ngRatioToColorAxis ? 0 : 0;
+      top.push({ node: info[2] + "=" + info[3], ratio: info[0], n: info[4], ng: info[5] });
+    }
+    top.sort(function(a, b){ return b.ratio - a.ratio; });
+    var head = top.slice(0, 3).map(function(t){
+      return t.node + "（" + t.n + " 条中 " + t.ng + " 条不良，" + (t.ratio * 100).toFixed(1) + "%）";
+    }).join("；");
+    return "设备问题共性分析桑基图。" +
+      "共 " + result.nodes.customdata.length + " 个节点、" + result.links.source.length + " 条链路" +
+      "（" + params.length + " 层工序参数）；整体不良率 " + (result.baselineNg * 100).toFixed(1) + "%。" +
+      (head ? "不良率最高的参数取值：" + head + "。" : "") +
+      "节点颜色由蓝到红表示该取值的不良率相对整体基线的偏离程度。" +
+      (noLabels ? "当前窗口较窄，节点标签已隐藏。" : "") +
+      "完整结论见「📄 根因报告」，原始数据见「📤 导出筛选数据」。" +
+      "注意：本图为交互式图表，键盘用户可直接阅读根因报告获得同样的结论。";
+  }
+  // 小样本节点(n<5)置灰属于「纯颜色编码」——补一个虚线描边作为非颜色线索
+  function applySmallSampleCue(){
+    var cd = state.cpkResult && state.cpkResult.nodes && state.cpkResult.nodes.customdata;
+    if(!cd) return;
+    var rects = document.querySelectorAll("#chartBox .sankey-node rect");
+    for(var i = 0; i < rects.length && i < cd.length; i++){
+      if(cd[i] && cd[i][4] >= 0 && cd[i][4] < 5){
+        rects[i].style.strokeDasharray = "3 2";
+        rects[i].style.stroke = rects[i].style.stroke || "rgb(0, 0, 0)";
+      }
+    }
+  }
 
   // ---------- 下载 PNG / SVG ----------
   function downloadImage(format, filename, w, h){
@@ -2165,11 +2473,11 @@
         a.download = filename;
         a.click();
       })
-      .catch(function(e){ alert(format.toUpperCase() + " 导出失败: " + e.message); });
+      .catch(function(e){ alert(format.toUpperCase() + " 导出失败：" + e.message); });
   }
 
   // ============================================================
-  // CPK 联合分析面板
+  // Cpk 联合分析面板
   // ============================================================
   function scopeLabel(){
     var map = { all: "全量", filter: "当前筛选", ok: "仅 OK", ng: "仅 NG" };
@@ -2192,7 +2500,7 @@
       var info = cd[nodeIdx];
       if(!info || !Array.isArray(info) || info.length < 4) return;
 
-      // 再次点击同一节点 → 取消高亮并恢复全量(清除筛选/CPK范围/下钻面板), 与注释一致
+      // 再次点击同一节点 → 取消高亮并恢复全量(清除筛选/Cpk范围/下钻面板), 与注释一致
       if(state.hlNode === nodeIdx){
         state.hlNode = -1;
         clearHighlight();
@@ -2213,7 +2521,7 @@
       if(!col || state.header.indexOf(col) < 0) return;
 
       // 点击源层「其他」节点 → 只展开被合并的具体值清单(按 NG 优先), 可点单个值单独筛选;
-      // "其他"是聚合容器, 无直接子集, 不设置 CPK 筛选(否则无行匹配, CPK 面板会误显示"请点击节点")
+      // "其他"是聚合容器, 无直接子集, 不设置 Cpk 筛选(否则无行匹配, Cpk 面板会误显示"请点击节点")
       // 精确匹配 label, 避免真实取值名含"其他"子串被误判为合并节点
       if(layerIdx === 0 && String(val) === "其他"){
         state.filter = null;
@@ -2235,8 +2543,8 @@
         state.filter = { col: col, value: val, layerIdx: layerIdx };
         state.cpkScope = "filter";
       }
-      // 点击节点后自动展开 CPK 面板: 折叠状态用户看不到联动结果,
-      // 主动展开让"点击节点→子集 CPK 对比"工作流自然连贯
+      // 点击节点后自动展开 Cpk 面板: 折叠状态用户看不到联动结果,
+      // 主动展开让"点击节点→子集 Cpk 对比"工作流自然连贯
       var cpkBox = $("cpkBox");
       if(cpkBox && !cpkBox.open) cpkBox.open = true;
       renderCpkScope();
@@ -2256,7 +2564,7 @@
     if(!sub.length) return;
     var keyCols = state.header.filter(function(c){
       // 带 i 标志: 避免 "CDateTime"/"TestTime" 等大小写混合列因大小写敏感未排除
-      return c !== f.col && /时间|时刻|date|time/i.test(c) === false;
+      return c !== f.col && SankeyCore.isTimeColumnName(c) === false;
     }).slice(0, 8);
     var html = '<div class="rec-card" id="nodeDetailBox" style="margin-top:10px">';
     html += '<div class="rec-title">🔎 节点下钻：' + esc(String(f.value).slice(0, 24)) + '（' + sub.length + ' 条样本 · 前 12 条）</div>';
@@ -2479,20 +2787,15 @@
     sel.innerHTML = "";
     var resCol = resultCol();
     var first = null;
-    // 元数据/时间类列不作为 CPK 分析参数
-    // 英文短词(id/user/name/code/time/date)用词边界匹配, 避免 "candidate" 被 "id" 误杀
-    var skipKw = ["时间","时刻","日期","cdate","编号","码","retest",
-                  "设备","车间","线别","部门","站点","通道","异常","错误",
-                  "工单","单据","pcid","rework","返工","复测","操作员"];
-    var skipEn = ["time","date","id","user","name","code"];
+    // 元数据/时间类列不作为 Cpk 分析参数。
+    // 口径与 scoreColumns 统一走 SankeyCore.isMetaColumnName(一处定义, 两处共用),
+    // 额外补「码」—— Cpk 只对测量值有意义, 各类编号/代码列即使是数字也不该参与能力分析。
+    // 英文短词(id/no/sn)在核心层已用词边界匹配, 不会把 candidate / number 误杀。
     state.header.forEach(function(c){
       if(colType(state.header, c) !== "num") return;
       if(c === resCol) return;   // 结果列不算数值参数
       if(isDateLikeCol(c)) return;   // 日期列误判为数值
-      var low = String(c).toLowerCase();
-      var hitSkip = skipKw.some(function(k){ return low.indexOf(k) >= 0; }) ||
-        skipEn.some(function(k){ return new RegExp("(^|[^a-z0-9])" + k + "([^a-z0-9]|$)").test(low); });
-      if(hitSkip) return;  // 元数据列
+      if(SankeyCore.isMetaColumnName(c, ["码"])) return;  // 元数据列
       var o = document.createElement("option");
       o.value = c; o.textContent = c;
       sel.appendChild(o);
@@ -2509,7 +2812,7 @@
         tip.style.marginTop = "4px";
         sel.parentNode.appendChild(tip);
       }
-      tip.textContent = "CPK 需要数值列，当前表里没有。若你的测量值被存成文本，请先在 Excel 里转成数值。";
+      tip.textContent = "Cpk 需要数值列，当前表里没有。若你的测量值被存成文本，请先在 Excel 里转成数值。";
     } else {
       var tip2 = document.getElementById("cpkNoNumTip");
       if(tip2) tip2.remove();
@@ -2573,12 +2876,21 @@
       $("btnExportFilter").addEventListener("click", function(){
         var rows = getScopeRows();
         if(!rows.length){ alert("当前筛选没有数据可导出"); return; }
-        exportCsv(rows, "sankey_filter.csv");
+        exportCsv(rows, datedName("桑基图_筛选数据", "csv"));
       });
       return;
     }
     bar.style.display = "none";
     bar.innerHTML = "";
+  }
+
+  // ---------- 导出文件名: 统一带日期 ----------
+  // 旧实现固定用 sankey.png / sankey.svg / sankey_filter.csv, 同一浏览器多次导出会变成
+  // "sankey (1).png", 且分不清是哪天的哪份数据; 而根因报告与快照导出早就带日期, 口径应一致。
+  function datedName(base, ext){
+    var d = new Date();
+    var p2 = function(x){ return x < 10 ? "0" + x : String(x); };
+    return base + "_" + d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()) + "." + ext;
   }
 
   // ---------- 导出 CSV ----------
@@ -2613,17 +2925,30 @@
       }
       return rows.filter(function(r){ return String(r[col]) === String(value); });
     }
-    // 参数层：对每行做同样的分箱/合并后匹配
+    // 参数层：优先复用「出图时保存的逐行层标签」, 保证与图上节点标签完全一致。
+    // 时间演化切片下(plotSankey(rows.slice(0,n)))切片与全量的分箱边界不同,
+    // 用全量重新分箱会得到图上不存在的标签 → 筛出 0 行、Cpk 面板反而提示"还没有点击节点"。
+    var map = state.layerLabelMap && state.layerLabelMap[layerIdx];
+    var want = String(value);
+    if(map && map.length){
+      var out = [];
+      var lim = Math.min(rows.length, map.length);
+      for(var i = 0; i < lim; i++){
+        if(map[i] === want) out.push(rows[i]);
+      }
+      if(out.length) return out;
+    }
+    // 回退：即时重算分箱(映射缺失或标签在当前行集内不存在时)
     var bins = parseInt($("selBins").value, 10) || 5;
     var colVals = rows.map(function(r){
       return (r[col] === null || r[col] === undefined) ? "" : r[col];
     });
     var prepared = SankeyCore.prepareLayer(colVals, bins, 30);
-    var out = [];
-    for(var i = 0; i < rows.length; i++){
-      if(String(prepared[i]) === String(value)) out.push(rows[i]);
+    var out2 = [];
+    for(var j = 0; j < rows.length; j++){
+      if(String(prepared[j]) === want) out2.push(rows[j]);
     }
-    return out;
+    return out2;
   }
 
   function getScopeRows(){
@@ -2668,7 +2993,7 @@
   function calcCpk(){
     var param = $("cpkParam").value;
     if(!param || !state.header.length){
-      $("cpkResult").innerHTML = '<div class="empty-tip">当前数据中没有可分析的数值列，无法计算 CPK。</div>';
+      $("cpkResult").innerHTML = '<div class="empty-tip">当前数据中没有可分析的数值列，无法计算 Cpk。</div>';
       return;
     }
     var lslRaw = $("cpkLsl").value.trim();
@@ -2681,14 +3006,30 @@
       $("cpkResult").innerHTML = '<div class="empty-tip">⚠ LSL / USL 需要填数字（可留空）。已填的规格限格式不正确，请修改。</div>';
       return;
     }
+    // 上下限顺序校验: 反填会让 Cp 变负、Cpk 变成大负数, 旧实现却照常输出 A/B/C/D 判级
+    // (实测 LSL=0.1200 / USL=0.1000 → Cp=-0.028、Cpk=-18.432, 仍显示「D 级 · 不足」)
+    if(lslRaw !== "" && uslRaw !== "" && parseFloat(lslRaw) >= parseFloat(uslRaw)){
+      $("cpkResult").innerHTML =
+        '<div class="empty-tip">⚠ 上限 USL 必须大于下限 LSL。<br>' +
+        '当前填的是 LSL=' + esc(lslRaw) + '、USL=' + esc(uslRaw) + '，请核对图纸 / 客户标准后重新填写。</div>';
+      return;
+    }
 
     var allVals = numericValues(state.rows, param);
-    if(allVals.length < 2){ $("cpkResult").innerHTML = '<div class="empty-tip">该参数有效数值不足 2 个，无法计算 CPK。</div>'; return; }
+    if(allVals.length < 2){ $("cpkResult").innerHTML = '<div class="empty-tip">该参数有效数值不足 2 个，无法计算 Cpk。</div>'; return; }
 
     var curRows = getScopeRows();
-    if(state.cpkScope === "filter" && (!state.filter || curRows.length === 0)){
+    if(state.cpkScope === "filter" && !state.filter){
       $("cpkResult").innerHTML =
         '<div class="empty-tip">当前选择了「当前筛选」范围，但还没有点击图上的节点。<br>👉 点击桑基图中的任意节点（如红色型号 / 参数区间），即可自动筛选出该子集。</div>';
+      return;
+    }
+    if(state.cpkScope === "filter" && !curRows.length){
+      // 已点过节点却筛不到数据(历史原因是时间演化切片的分箱边界与全量不一致, 已改为复用出图时的标签)。
+      // 这里给出可操作方向, 而不是继续说"你还没点节点"。
+      $("cpkResult").innerHTML =
+        '<div class="empty-tip">⚠ 已按筛选条件「' + esc(state.filter.col) + ' = ' + esc(String(state.filter.value).slice(0, 24)) + '」检索，但没有匹配到任何数据。<br>' +
+        '👉 可能原因：出图后参数列 / 分箱数又被改动过，或该筛选来自时间演化切片。<br>请重新点一次图上节点，或点「✕ 清除筛选」后重试。</div>';
       return;
     }
 
@@ -2697,7 +3038,6 @@
     var lsl = lslRaw !== "" ? parseFloat(lslRaw) : (base.mean - 3 * base.sd);
     var usl = uslRaw !== "" ? parseFloat(uslRaw) : (base.mean + 3 * base.sd);
     var lslGiven = lslRaw !== "", uslGiven = uslRaw !== "";
-
     var curVals = numericValues(curRows, param);
     var okVals = numericValues(getOkRows(), param);
     var ngVals = numericValues(getNgRows(), param);
@@ -2710,7 +3050,7 @@
     renderCpkResult(cur, all, ok, ng, lsl, usl, param, lslGiven, uslGiven, curVals);
   }
 
-  // CPK 防抖: 点击节点/切换范围等自动触发时合并连续操作, 避免频繁重绘
+  // Cpk 防抖: 点击节点/切换范围等自动触发时合并连续操作, 避免频繁重绘
   var cpkTimer = null;
   function scheduleCalcCpk(){
     clearTimeout(cpkTimer);
@@ -2744,16 +3084,35 @@
 
   function renderCpkResult(cur, all, ok, ng, lsl, usl, param, lslGiven, uslGiven, curVals){
     var el = $("cpkResult");
+    var specPlaceholder = (!lslGiven || !uslGiven);
     var v = SankeyCore.verdictForCpk(cur.cpk);
-    var specNote = (!lslGiven || !uslGiven)
+    // 两种「不该判级」的情形必须与正常判级分开显示, 否则会出现自相矛盾的判定:
+    //  ① 无有效样本(n<2 或 σ=0) → 曾显示「Cpk = —（不足）」, 而数值列全是「—」;
+    //  ② 规格限留空(用 μ±3σ 反推) → Cpk 恒等于 1.000 → 曾显示「Cpk = 1.000（不足）」,
+    //     与同屏"规格限为试算占位值"的提示互相打脸。
+    var badge, verdictMain, verdictText;
+    if(!cur.usable){
+      badge = '<span class="badge" style="background:#64748b">无法判定</span>';
+      verdictMain = "有效样本 " + fmt(cur.n, 0) + " 条" +
+        (cur.n >= 2 ? "、标准差 σ=0（测量值完全一致）" : "（不足 2 条）") + " —— 无法计算过程能力";
+      verdictText = "样本不足或数据毫无波动时，Cpk 在数学上没有意义。请扩大样本量后重算，或确认所选参数列是否正确。";
+    } else if(specPlaceholder){
+      badge = '<span class="badge" style="background:#9a6700">试算</span>';
+      verdictMain = "Cpk = <b>" + fmt(cur.cpk, 3) + "</b>（规格限未填，按 μ±3σ 反推，仅供参考）";
+      verdictText = "上面这个 Cpk 是用当前数据自身的 μ±3σ 反推出来的占位值，只能用来熟悉界面；正式判级请填入图纸 / 客户标准的真实 LSL / USL。";
+    } else {
+      badge = '<span class="badge" style="background:' + v.color + '">' + v.level + ' 级</span>';
+      verdictMain = "Cpk = <b>" + fmt(cur.cpk, 3) + "</b>（" + v.text + "）";
+      verdictText =
+        (v.level === "A") ? "过程能力优秀，波动小、余量大 —— 该子集参数的偏移/发散<b>不太可能是 NG 根因</b>；若 NG 率仍高，请转向批次/时段/操作等因素排查。" :
+        (v.level === "B") ? "过程能力合格。若该子集 NG 率仍偏高，说明问题可能另有其因，建议查批次/时段。" :
+        (v.level === "C") ? "过程能力边缘，存在超规风险 —— 值得重点排查该参数（若这正是桑基图红色路径子集，则相互印证）。" :
+        "过程能力不足，超规风险高 —— 该参数很可能是系统性根因（尤其当它正是桑基图红色路径子集时）。";
+    }
+    var verdictColor = (!cur.usable || specPlaceholder) ? "#64748b" : v.color;
+    var specNote = specPlaceholder
       ? '<div class="hint" style="color:var(--mar)">⚠ 规格限为试算占位值（μ±3σ），请填写真实 LSL / USL 后再判定。</div>'
       : "";
-
-    var verdictText =
-      (v.level === "A") ? "过程能力优秀，波动小、余量大 —— 该子集参数的偏移/发散<b>不太可能是 NG 根因</b>；若 NG 率仍高，请转向批次/时段/操作等因素排查。" :
-      (v.level === "B") ? "过程能力合格。若该子集 NG 率仍偏高，说明问题可能另有其因，建议查批次/时段。" :
-      (v.level === "C") ? "过程能力边缘，存在超规风险 —— 值得重点排查该参数（若这正是桑基图红色路径子集，则相互印证）。" :
-      "过程能力不足，超规风险高 —— 该参数很可能是系统性根因（尤其当它正是桑基图红色路径子集时）。";
 
     var cards = [
       ["样本数 n", cur.n, 0],
@@ -2764,9 +3123,9 @@
     ];
 
     var html = '';
-    html += '<div class="verdict" style="background:'+v.color+'14;border-color:'+v.color+'55;color:'+v.color+'">';
-    html += '<span class="badge" style="background:'+v.color+'">'+v.level+' 级</span>';
-    html += '当前范围「'+scopeLabel()+'」· '+esc(param)+' 的 CPK = <b>'+fmt(cur.cpk,3)+'</b>（'+v.text+'）';
+    html += '<div class="verdict" style="background:'+verdictColor+'14;border-color:'+verdictColor+'55;color:'+verdictColor+'">';
+    html += badge;
+    html += '当前范围「'+scopeLabel()+'」· '+esc(param)+' 的 '+verdictMain;
     html += '</div>';
     html += '<div class="hint" style="margin-top:2px">'+verdictText+'</div>';
 
@@ -2784,10 +3143,13 @@
     function cmpRow(label, s, isCur){
       var vv = SankeyCore.verdictForCpk(s.cpk);
       var rowBg = isCur ? ' style="background:var(--hover-bg)"' : '';
+      var judged = (s.usable && !specPlaceholder)
+        ? '<span style="color:'+vv.color+'">'+vv.level+' · '+vv.text+'</span>'
+        : '<span style="color:#64748b">'+(s.usable ? "试算（未填规格限）" : "无法判定（样本不足）")+'</span>';
       return '<tr'+rowBg+'><td><b>'+label+'</b>'+(isCur?' 🎯':'')+'</td>'+
         '<td>'+fmt(s.n,0)+'</td><td>'+fmt(s.mean,4)+'</td><td>'+fmt(s.sd,5)+'</td>'+
         '<td>'+fmt(s.cp,3)+'</td><td><b>'+fmt(s.cpk,3)+'</b></td>'+
-        '<td><span style="color:'+vv.color+'">'+vv.level+' · '+vv.text+'</span></td></tr>';
+        '<td>'+judged+'</td></tr>';
     }
     html += cmpRow("全量", all, false);
     html += cmpRow(scopeLabel(), cur, true);
@@ -2798,9 +3160,11 @@
     html += '<div class="section-title">样本分布（直方图 + 正态拟合）</div>';
     html += '<div id="cpkChart" class="cpk-chart"></div>';
 
-    html += '<div class="hint" style="margin-top:8px">' +
-      '📌 联合判定：若「当前筛选」Cpk 明显低于「全量」且为 C/D 级，说明红色路径的参数确实偏移/发散，是系统性根因；' +
-      '若 CPK 正常但 NG 率高，说明参数没问题，NG 另有其因（查批次/时段/操作员）。</div>';
+    if(!specPlaceholder){
+      html += '<div class="hint" style="margin-top:8px">' +
+        '📌 联合判定：若「当前筛选」Cpk 明显低于「全量」且为 C/D 级，说明红色路径的参数确实偏移/发散，是系统性根因；' +
+        '若 Cpk 正常但 NG 率仍高，说明参数没问题，NG 另有其因（查批次/时段/操作员）。</div>';
+    }
 
     html += '<div class="hint" style="margin-top:4px;color:var(--muted)">' +
       'ℹ 方法说明：σ 用样本标准差（个体数据近似），Cpk 为常规双侧/单侧定义（Cp=(USL-LSL)/(6σ)）。' +
@@ -2963,8 +3327,8 @@
         </div>
         <div class="guide-step">
           <div class="no">4</div>
-          <div class="bd"><b>子集交叉验证（CPK 面板）</b>
-            <p>点击红色节点自动筛选子集，对比「全量 / 子集 / 仅 OK / 仅 NG」的 CPK：子集 <span class="hlt-red">CPK D 级（不足）</span>且路径红 → 参数确为根因方向，调工艺；子集 <span class="hlt">CPK A/B 级</span> → 红色不代表参数有问题，NG 另有其因（查批次 / 时段 / 操作）。</p>
+          <div class="bd"><b>子集交叉验证（Cpk 面板）</b>
+            <p>点击红色节点自动筛选子集，对比「全量 / 子集 / 仅 OK / 仅 NG」的 Cpk：子集 <span class="hlt-red">Cpk D 级（不足）</span>且路径红 → 参数确为根因方向，调工艺；子集 <span class="hlt">Cpk A/B 级</span> → 红色不代表参数有问题，NG 另有其因（查批次 / 时段 / 操作）。</p>
           </div>
         </div>
         <div class="guide-step">
@@ -3006,7 +3370,7 @@
           <li>参数层已按工序先后排列，而非随意勾选？</li>
           <li>已定位红色分叉的起点层，并向上游排查？</li>
           <li>已查看「组合线索」与「异常原因」类故障分类列？</li>
-          <li>已用 CPK 面板对可疑子集做交叉验证？</li>
+          <li>已用 Cpk 面板对可疑子集做交叉验证？</li>
           <li>已用控制变量法拆解可疑因果链？</li>
           <li>结论中已区分「统计相关」与「因果关系」？</li>
         </ul>
@@ -3040,7 +3404,7 @@
     <div class="gloss-head" style="justify-content:space-between;gap:10px">
       <h2 style="flex:0 1 auto">📖 术语百科（分析术语速查）</h2>
       <div style="display:flex;gap:8px;align-items:center;flex:1 1 100%;flex-wrap:wrap">
-        <input id="glossSearch" type="search" placeholder="🔍 搜简称 / 中文 / 英文（如 Fisher、显著性、p 值、分箱）" autocomplete="off">
+        <input id="glossSearch" type="search" aria-label="搜索术语（支持简称 / 中文 / 英文）" placeholder="🔍 搜简称 / 中文 / 英文（如 Fisher、显著性、p 值、分箱）" autocomplete="off">
         <button class="gloss-close" id="glossClose">✕ 关闭</button>
       </div>
     </div>
@@ -3060,7 +3424,7 @@
       <button class="gloss-close" id="clogClose">✕ 关闭</button>
     </div>
     <div class="gloss-body" style="padding-top:14px">
-      <p class="gloss-count" style="margin-bottom:14px">当前版本 <b style="color:#1e4d8c">v3.9.1</b> · 最近更新 2026-09-01</p>
+      <p class="gloss-count" style="margin-bottom:14px">当前版本 <b style="color:#1e4d8c">v3.10.0</b> · 最近更新 2026-09-12</p>
       <div id="clogList"></div>
     </div>
   </div>
@@ -3101,20 +3465,20 @@ initTheme();
 const GLOSS=[
   // ---------- 统计推断 ----------
   {cat:'统计推断',abbr:'95% 置信区间',name:'Wilson Score Interval',cn:'Wilson 置信区间（占比的真实范围）',
-   def:'节点 hover 里的「95% 区间: x%~y%」表示该节点 NG 占比的<u>真实范围估计</u>。样本越多区间越窄，样本越少区间越宽（n=1 时高达 20.7%~100%）。区间窄 → 占比可信；区间宽 → 占比不可靠，别据此下根因结论。',
+   def:'节点 hover 里的「95% 置信区间：x%~y%」表示该节点 NG 率的<u>真实范围估计</u>。样本越多区间越窄，样本越少区间越宽（n=1 时高达 20.7%~100%）。区间窄 → 比率可信；区间宽 → 比率不可靠，别据此下根因结论。',
    formula:'区间 = ( p̂ + z²/2n ± z·√(p̂(1−p̂)/n + z²/4n²) ) / (1 + z²/n)，z=1.96',
    tip:'小样本置灰节点配合宽区间看：n<5 时颜色仅供参考。'},
   {cat:'统计推断',abbr:'Fisher 精确检验',name:'Fisher Exact Test',cn:'Fisher 精确检验（节点 vs 整体的差异检验）',
-   def:'hover 里「vs 整体: 显著偏高 (p=0.004)」的来源：把节点样本与整体其余样本做成 2×2 表，精确计算"差异纯属随机"的概率 p，p&lt;0.05 视为有统计意义。',
+   def:'hover 里「vs 整体：显著偏高（p=0.004）」的来源：把节点样本与整体其余样本做成 2×2 表，精确计算"差异纯属随机"的概率 p，p&lt;0.05 视为有统计意义。',
    tip:'显著偏高 ≠ 因果，但说明"这个取值把 NG 拉高不是巧合"，优先排查。'},
   {cat:'统计推断',abbr:'p 值',name:'p-value',cn:'显著性概率',
    def:'p 值 = "观测到的差异是随机巧合"的概率。p&lt;0.05 是惯例阈值（显著），p 越小证据越强：p=0.05 勉强显著，p=1e-11 几乎板上钉钉。',
    tip:'看到 p=0.5 之类的大 p 值 → 差异可能是噪声，不要下结论。'},
   {cat:'统计推断',abbr:'显著偏高 / 显著偏低',name:'Statistically Higher / Lower',cn:'统计显著高于 / 低于整体基线',
-   def:'节点 NG 占比与整体基线差异达到显著（Fisher p&lt;0.05）。显著偏高 = 该取值确实把 NG 拉高，是根因候选；显著偏低 = 反而比整体好（可能是好工艺）。',
+   def:'节点 NG 率与整体基线差异达到显著（Fisher p&lt;0.05）。显著偏高 = 该取值确实把 NG 拉高，是根因候选；显著偏低 = 反而比整体好（可能是好工艺）。',
    tip:'两个颜色相近的红节点，一个"显著偏高"一个"不显著"——优先查显著的那个。'},
   {cat:'统计推断',abbr:'小样本',name:'Small Sample (n&lt;5)',cn:'样本不足保护',
-   def:'样本数 n&lt;5 的节点 NG 占比不可靠：2 条全 NG 与 100 条全 NG 若同色会误导。工具将 n&lt;5 节点<u>置灰</u>并在 hover 警示「颜色仅供参考」。',
+   def:'样本数 n&lt;5 的节点 NG 率不可靠：2 条全 NG 与 100 条全 NG 若同色会误导。工具将 n&lt;5 节点<u>置灰</u>并在 hover 警示「颜色仅供参考」。',
    tip:'看到灰色节点先看 n：n 小 → 结论不可靠；n 大且接近整体 → 该取值无异常。'},
 
   // ---------- 算法概念 ----------
@@ -3122,12 +3486,25 @@ const GLOSS=[
    def:'「推荐勾选」的排序依据：该列能把 NG/OK 区分开多少。IG 越高越值得分析（0 = 完全无区分度）。',
    tip:'陷阱：终检/测量参数（如封存量）IG 常最高，但它往往是"故障的结果"而非"原因"——需配合控制变量法判断。'},
   {cat:'算法概念',abbr:'等宽分箱',name:'Equal-width Binning',cn:'连续数值分箱',
-   def:'连续数值列（如注水量）自动切成 N 个等宽区间（如 [0.105, 0.110]），让数值参数能作为桑基图的离散节点参与分析。分箱数在「数值分箱数」里调（建议 4~6）。'},
+   def:'连续数值列（如注水量）先做<u>分位截尾</u>，再在截尾后的区间里切成 N 个等宽区间（如 [0.105, 0.11]），让数值参数能作为桑基图的离散节点参与分析。分箱数在「数值分箱数」里调（建议 4~6）。',
+   tip:'分箱前会先削掉两端的极端离群值（见「分位截尾」），所以区间边界通常比原始最小/最大值窄，两端会多出 &lt;下限 / &gt;上限 两个异常桶。'},
+  {cat:'算法概念',abbr:'分位截尾',name:'Winsorizing',cn:'异常值截尾（先截尾再分箱）',
+   def:'分箱前先按分位数把两端的极端值削掉，只在中段做等宽分箱 —— 否则一个 0 或一个 2.5 的测量异常就能把正常区间压成一格、正常数据全挤进同一个标签。截尾比例自适应：基础 1%，若正常值仍挤在 2 个桶以内会自动加大到 5% / 10%，且每侧至少截掉 1 个。被削掉的值归入 &lt;下限 / &gt;上限 两个「异常桶」。',
+   tip:'图上出现 &lt;0.1048 / &gt;0.1112 这类节点，就是落进异常桶的离群值 —— 它们本身往往值得单独看一眼。'},
+  {cat:'算法概念',abbr:'决策树规则',name:'Decision Rules (CART)',cn:'什么条件下最可能 NG',
+   def:'贪心 CART 自动挖出的「若 条件 A 且 条件 B → x/y NG」规则，按 NG 浓度排序。比单列相关性更接近现场可执行的动作，可直接作为 FACA 结论的依据。',
+   tip:'规则里出现「异常原因 ∈ {…}」这类故障分类列时证据最直接 —— 它本来就记录了问题出在哪一步。'},
+  {cat:'算法概念',abbr:'组合线索',name:'Interaction Combo',cn:'交互根因（1+1 &gt; 2）',
+   def:'单看每一列 NG 率都不高、两者组合后却飙升的情况。信息增益只衡量单列边缘相关，抓不住组合效应，因此单独枚举「未勾选列 × 已勾选列」的高 NG 组合，并各做一次 Fisher 精确检验。',
+   tip:'实测：注水阀 2 档单独 9.9%、注水量低桶单独 100%，而「2 档 × 低桶」是 7/7 —— 组合才是根因。'},
+  {cat:'算法概念',abbr:'Pearson 相关系数',name:'Pearson r',cn:'同源参数提示',
+   def:'仅对数值列计算，|r| ≥ 0.5 时提示两列强相关（实测识别出「除气后称重 × VC本体-g」这种数学恒等关系）。强相关可能源于同一根因的下游表现，也可能只是工艺连带，需结合工程判断。',
+   tip:'相关系数没有方向，别直接当因果用；类别列不参与计算（取值无顺序意义）。'},
   {cat:'算法概念',abbr:'低频合并「其他」',name:'Collapse to Other',cn:'低频类别合并',
    def:'离散列类别太多时，低频类别合并成一个「其他」节点，避免图过密。源列的 Top-N 之外也合并为「其他」。点击「其他」节点可展开被合并的值单独分析。'},
   {cat:'算法概念',abbr:'基线 NG 率',name:'Baseline NG Rate',cn:'整体不良率基准',
    def:'当前数据总体的 NG 比例（如 4.4%）。节点染色和显著性检验都相对它比较：高于基线偏红，低于基线偏蓝。'},
-  {cat:'算法概念',abbr:'NG 占比',name:'ngRatio',cn:'节点子集不良率',
+  {cat:'算法概念',abbr:'NG 率',name:'ngRatio',cn:'节点子集不良率',
    def:'某节点子集内 NG 的比例（如 注水阀=2 → 9.9%）。与基线对比决定节点颜色：明显高于基线 → 红（NG 集中）。'},
 
   // ---------- 方法 ----------
@@ -3143,8 +3520,15 @@ const GLOSS=[
    def:'桑基图的起点，选条码/料号/批号等唯一标识。「源列保留多少个(Top-N)」控制保留前 N 个高频值，其余合并「其他」（建议 5~10）。'},
   {cat:'界面概念',abbr:'结果列',name:'Result Column',cn:'NG/OK 判定列',
    def:'桑基图的终点（PASS/FAIL 或 OK/NG）。「哪些值算不良」勾选的就是结果列里的 NG 值。'},
-  {cat:'界面概念',abbr:'工序参数层',name:'Parameter Layer',cn:'桑基图的中间层',
-   def:'勾选的每个参数列成为桑基图的一层（如 注水阀 → 注水量 → 封存量）。层顺序 = 工序顺序（可在「工序顺序」里配置，影响推荐与层排列）。'},
+  {cat:'界面概念',abbr:'参数层',name:'Parameter Layer',cn:'桑基图的中间层（勾一列 = 一层）',
+   def:'勾选的每个<b>工序参数列</b>在图上是独立的一层（如 注水阀 → 注水量 → 封存量）。层顺序 = 工序顺序，可在「🔀 工序顺序」里配置；顺序错了，红色分叉的起点层就失去指向性。',
+   tip:'「列」是输入（你勾选的），「层」是图上呈现（一列对应一层），两者数量始终相等。'},
+  {cat:'界面概念',abbr:'工序顺序',name:'Process Order',cn:'按真实工序先后排列各层',
+   def:'按实际工艺顺序填写参数列（第一道工序在前，可拖拽调整）。填写后三处联动：推荐排名按工序重排并标注 上游/中游/下游、比所有已勾选列更靠前的未勾选列标「疑似上游根因」、出图时参数层按工序顺序排列。',
+   tip:'工序顺序 = 领域因果先验，正好补上信息增益「只认相关、不认因果」的短板。'},
+  {cat:'界面概念',abbr:'Cpk（CPK）',name:'Process Capability Index',cn:'过程能力指数（子集交叉验证）',
+   def:'Cpk = min( (μ−LSL)/3σ, (USL−μ)/3σ )，同时考虑偏移与波动；Cp = (USL−LSL)/6σ 只看波动。判级：≥1.67 A 优秀 / ≥1.33 B 合格 / ≥1.00 C 边缘 / &lt;1.00 D 不足。本工具用它交叉验证「红色路径的参数到底是不是根因」。',
+   tip:'规格限留空时 Cpk 是按 μ±3σ 反推的试算值（恰好 1.000），不构成判级；有效样本 &lt;2 或 σ=0 时显示「无法判定」。'},
   {cat:'界面概念',abbr:'Top-N',name:'Top-N Source Values',cn:'源列保留数量',
    def:'「源列保留多少个」：只保留出现次数前 N 的条码/料号，其余合并「其他」。N 太大图会密，太小信息丢失，建议 5~10。'},
 ];
@@ -3176,12 +3560,23 @@ function glossCard(g){
     '</div>' +
   '</div>';
 }
+/* 搜索结果排序：专条优先于「仅在正文里提到该词」的条目。
+   否则搜「NG 率」时专条会排到第 4 位、搜「基线」时「基线 NG 率」会被「显著偏高」压住。 */
+function glossRank(g, kw){
+  if(!kw) return 0;
+  const a = String(g.abbr).toLowerCase(), n = String(g.name).toLowerCase(), c = String(g.cn||'').toLowerCase();
+  if(a === kw || n === kw || c === kw) return 4;
+  if(a.indexOf(kw) === 0 || n.indexOf(kw) === 0 || c.indexOf(kw) === 0) return 3;
+  if(a.indexOf(kw) >= 0 || n.indexOf(kw) >= 0 || c.indexOf(kw) >= 0) return 2;
+  return 0;   // 仅正文命中
+}
 function renderGloss(){
   const kw = glossKW.toLowerCase();
   const list = GLOSS.filter(function(g){
     return (glossActiveCat==='全部' || g.cat===glossActiveCat) &&
       (!kw || [g.abbr, g.name, g.cn, g.def].join(' ').toLowerCase().indexOf(kw) >= 0);
   });
+  if(kw) list.sort(function(x,y){ return glossRank(y,kw) - glossRank(x,kw); });
   document.getElementById('glossCount').textContent = '共 ' + GLOSS.length + ' 个条目 · 当前显示 ' + list.length + ' 个';
   document.getElementById('glossList').innerHTML = list.length
     ? list.map(function(g){ return glossCard(g); }).join('')
@@ -3209,7 +3604,32 @@ document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeGlos
 /* ============ 更新记录 ============ */
 // 版本历史（时间倒序）。记录来源：本项目开发全过程的 git 提交历史与工作记录整理。
 const CHANGELOG=[
-  {ver:'v3.9.1',date:'2026-09-01',tag:'fix',tagTxt:'联动修复',
+  {ver:'v3.10.0',date:'2026-09-12',tag:'fix',tagTxt:'全量审查修复',
+   items:[
+     '【P0 防呆】结果列出现「无异常」这类含关键词的否定写法时，旧实现用 indexOf 子串匹配会把两个取值都判为不良 → NG 率 100% → 智能推荐找不到可区分列 → 点「生成桑基图」后图表区永久停在「正在加载绘图引擎…」而看不到原因。现三层加固：否定前缀（无/未/非/不）排除 + 英文短词改词边界匹配（TESTING / PROCESSING 不再因含 NG 被吞）+ 命中值覆盖全部取值时回退「少数派」策略',
+     '【P0 防呆】出图前置校验失败（未选参数 / 未勾不良值 / 无数据）的提示改为同时写入图表区，不再只写在左侧数据面板、让用户对着「正在加载绘图引擎…」干等',
+     '【P1 防呆】结果列里「既没勾成不良、也不像常规合格值」的取值（如 REWORK / SCRAP）会被静默按 OK 计入 —— 实测 NG 率显示 20.0% 而真实不良率 40.0%。现于统计行、数据质量报告、根因报告三处显式提示「已按 OK 计入」',
+     '【P1 防呆】换数据集时自动复位不属于本次分析的输入：规格限 LSL / USL 清空、工作序列名过滤，并在 Cpk 面板顶部给出复位说明条。旧实现会把上一份数据的规格限静默带入，两表数值量级相近时「看着还能用」，是最危险的一类残留',
+     '【P1 防呆】改「数值分箱数 / 源列 / 结果列」不再清空参数勾选：旧实现每次都重建复选框并把 checked 全置 false，实测把分箱数 5→6 就把 5 列勾选清成 0，而分箱数与「哪些列可当参数」毫无关系',
+     '【P1 防呆】新增 LSL ≥ USL 拦截：旧实现只校验「是不是数字」，反填时 Cp 变负、Cpk 变成 -18.432 却照常输出「D 级 · 不足」',
+     '【P1 判级】修复 verdictForCpk(null) 误判为 D 级 —— isFinite(null) === true（Number(null) = 0），"无有效样本"会落进阈值比较。实测点击 n=1 的节点时判定条显示「D 级 · 不足」而指标卡全是「—」，自相矛盾；现 null / 空串 / 非数值统一显示「无法判定（样本不足）」',
+     '【P1 判级】规格限留空时不再输出 A/B/C/D 判级：μ±3σ 反推会让全量 Cpk 恒等于 1.000，旧实现据此显示「D 级 · 不足」，与同屏「规格限为试算占位值」的提示互相打脸。现改为「试算」徽标 + 不显示等级，并隐去联合判定结论段',
+     '【P1 交互】修复时间演化切片下点击参数层节点筛不到数据：切片与全量的分箱边界不同，旧实现用全量重新分箱得到图上不存在的标签 → 筛出 0 行，Cpk 面板反而提示「还没有点击图上的节点」。现复用出图时保存的逐行层标签，并把空结果提示换成可操作的排查指引',
+     '【P1 视觉】桑基图标签防压字：按「最密层节点数 + 容器宽度」自适应节点 pad / 字号 / 缩略长度（pad 变小 → 单个节点更高 → 标签间距变大）。实测标签压字对数 1440px 6→0、1024px 23→0、375px 36→2（最重 53%→9%）',
+     '【P2 统计】Fisher 精确检验由「2×min(单侧)」近似改为标准双侧（与 R fisher.test / SciPy fisher_exact 同口径）：扫描 749679 张 2×2 表实测旧实现系统性高估（某类别零 NG 时恰好 2.00×），54291 张受检表里 2.41% 会翻转 p&lt;0.05 的显著性结论',
+     '【P2 统计】修复 p 值下溢显示成「p=0.0e+0」：demo 悬停曾有 3 处（真实值 1e-29~1e-62）。新增统一格式化入口 pText()，下溢输出「p&lt;1e-15」，悬停 / 组合线索 / 时段效应 / 报告共用同一口径',
+     '【P2 统计】分位截尾改为自适应：旧的固定 1% 分位在 n ≤ 100 行时索引恒等于末位（floor(n×0.99) = n−1）→ 截尾完全失效，实测 98 个聚集值 + 2 个离群值时 n=99/100 的正常簇全挤进 1 个桶。现按 1% → 5% → 10% 逐级加大、每侧至少截 1 个，直到正常值能落进 ≥2 个桶',
+     '【P2 识别】数值列判定加数字占比门槛（剥离后 ≥70%）：旧实现剥掉任意非数字字符再转数，把「工位 ST01」「条码 A465P」也算成数值 → 工位列被标为「数值」并切成 [1~1.8] 这类无意义区间。同时补齐元数据列黑名单的拼接写法盲区（UserName / PCID / OperatorName / FlowCode 此前漏排），并用驼峰切词避免 candidate 因结尾像 date 被误杀',
+     '【P2 识别】结果列 / 源列自动识别改为「唯一值数为主、关键词加分」：旧实现按表头顺序取第一个关键词命中，实测表头「不良现象/条码/注水阀/测试结果」会把文本描述列「不良现象」选成结果列，且自动不良值为空、直接卡住流程',
+     '【P2 报告】根因报告新增「五、Cpk 子集能力对比」：把全量 / 当前筛选 / 仅 OK / 仅 NG 的 n、μ、σ、Cp、Cpk 与判级写进报告（原一到五节跳过了 Cpk，「点红色节点 → 看子集 Cpk → 写结论」的主工作流带不进去），原「结论与措施」顺延为第六节',
+     '【P2 打印】@media print 重做：旧实现把 .colorbar-wrap（色带）也隐藏了，打印稿没有颜色标尺（与「仅保留桑基图+色带」的口径矛盾）；且只隐藏 #cpkBox &gt; summary，而 Chrome 在 summary 为 display:none 时反而会把 details 正文展开 → 打印稿上留下一排孤立的范围单选按钮。现保留「桑基图 + 统计行 + 色带 + 判定与对比表 + 直方图」',
+     '【P2 文案 · 口径变更】判级符号统一为「Cpk」（正确记法，与 README 的 A/B/C/D 表、cpk-jmp-studio 一致；v3.7.0 曾统一为全大写 CPK）→ 界面 29 处 + README 10 处；不良率统一为「NG 率」→ 界面 12 处 + README 3 处；置信区间统一用「95% 置信区间」全称；词条「工序参数层」更名为「参数层」并说明「列是输入、层是呈现」',
+     '【P2 文案】术语百科 16 → 22 条：补 Cpk 判级 / 决策树规则 / 组合线索 / Pearson 相关系数 / 分位截尾 / 工序顺序 6 条（均取自界面实际出现却查不到的词）；「等宽分箱」补上 v3.1.0 就引入却被漏写的截尾与异常桶；新增搜索结果排序（专条优先于仅正文提及者 —— 此前搜「NG 率」专条排第 4）',
+     '【P2 文案】README 三处口径修正：① 颜色编码「(0%~100%)」改为「相对整体基线的偏离」（tanh 映射，与页面色带标签一致）；② 排查指南「注水阀 1/2 档单独 8.8% / 10.7%」实测为 4.7% / 9.9%（同段「1/2 档 × 低水量桶 → 100% NG」实测成立 7/7）；③ 目录结构补列 smoke.js 并说明浏览器冒烟测试需要 Playwright',
+     '【P2 可访问性 · 设计原则检查新增】① 图表补 role="img" + tabindex="0" + aria-label 文字摘要（自动汇总节点数 / 链路数 / 整体 NG 率 / NG 率最高的三个参数取值，屏幕阅读器用户也能拿到结论）；② 小样本置灰是"纯颜色编码"，补虚线描边作为非颜色线索（色觉障碍用户在灰度下也能分辨）；③ 数据输入框 / 文件选择 / 参数搜索 / 工序下拉 / 时间滑条 / 术语搜索 6 个控件补 aria-label（WCAG 4.1.2 名称角色值）；④ 参数层 >4 层时提示"红线容易互相叠在一起，业界建议控制在 4 层以内"（Plotly 官方与业界桑基图实践均建议 3~4 层）。',
+     '【P3】其它：导出文件名统一带日期（桑基图_YYYY-MM-DD.png / .svg、桑基图_筛选数据_YYYY-MM-DD.csv，旧为固定 sankey.png）；重绘时清理过期的下钻 / 「其他」明细面板；结果层不再渲染样本数为 0 的孤立对侧节点（全 NG 数据不再出现空 OK 节点）；时间列识别统一为单一函数（此前质量报告认「日期」而时间演化不认）；.tag 类型标签对比度 4.23:1 → 4.84:1（达 WCAG AA）；删除 @media print 里的死选择器 .dropzone-hint；深色模式补 plot_bgcolor 联动',
+   ],
+   sub:'按 2026-09-12 全面审查报告 P0~P3 全部修复：1 个 P0（否定写法导致 NG 口径反转 + 出图静默死路）+ 9 个 P1 + 11 个 P2 + 8 个 P3。test_core.js 断言扩到 100+ 项（新增 verdictForCpk 边界 / Fisher 标准双侧对照 / pText 下溢 / 数值列门槛 / 分位截尾生效 / 结果层空节点 / 未归类取值 / 元数据列名识别），verify_sankey.js 278 项自洽性校验通过，四档视口复测：无横向滚动、控制台 0 报错、标签压字对数 6/23/36 → 0/0/2。'},  {ver:'v3.9.1',date:'2026-09-01',tag:'fix',tagTxt:'联动修复',
    items:[
      '修复「🔗 工具 ▾」下拉菜单被下方 sticky .plot-bar(z:40) / warnBar(z:99) 遮挡：fixed 定位虽避开 header overflow:hidden 裁切，但仍受 header>*{z-index:1} 形成的祖先层叠上下文限制(整体 z:1)。改为打开时把 #toolsMenu 移至 document.body 顶层跳出祖先 SC，z-index:1000 直接生效；同步补视口边界保护(菜单高度超出底部时向上弹出，避免滚动/窄屏截断)',
      '下拉打开时同步加 .drop-menu.is-open 类(不依赖祖先 .drop，移至 body 后仍能正常触发显示)',

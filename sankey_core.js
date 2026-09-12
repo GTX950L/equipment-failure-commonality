@@ -113,8 +113,13 @@
     if (orig === "") return NaN;
     // 时间/日期类字符串不当作数值: "8:30" 去冒号后是 830, 会被误判为数值列
     if (/[:：]/.test(orig) || /^\d{4}[-/]\d{1,2}[-/]\d{1,2}/.test(orig)) return NaN;
-    const s = orig.replace(/,/g, "").replace(/[^\d.eE+-]/g, "");
+    const compact = orig.replace(/[,\s]/g, "");
+    const s = compact.replace(/[^\d.eE+-]/g, "");
     if (s === "") return NaN;
+    // 数字占比门槛: 剥掉任意非数字字符再转数会把「含数字的编号/工位/编码」也变成数值
+    // ("ST01"→1、"A465P"→465、"C0"→0), 导致这类列被误判为数值列并切成无意义的区间。
+    // 只有当「保留下来的数字字符」占原文 ≥70% 时才认定为测量值。
+    if (s.length / compact.length < 0.7) return NaN;
     const n = Number(s);
     return isFinite(n) ? n : NaN;
   }
@@ -138,10 +143,17 @@
   function binNumeric(values, nBins) {
     /**
      * 自适应分箱:
-     * - 先做 1%/99% 分位数截尾(Winsorize), 避免极端离群值(如 0 或 2.5 的测量异常)拉宽分箱
+     * - 先做分位数截尾(Winsorize), 避免极端离群值(如 0 或 2.5 的测量异常)拉宽分箱
      * - 在截尾后的 [lo, hi] 内等宽分箱, 保证正常数据能分开
      * - 小于 lo 的归入下限桶, 大于 hi 的归入上限桶(标为异常区间)
      * 比纯等宽分箱对偏态数据更科学。
+     *
+     * ⚠ 截尾比例是自适应的: 旧实现固定取 valid[floor(n*0.01)] / valid[floor(n*0.99)],
+     *   而 floor(n*0.99) = n-1 ⇔ n ≤ 100、floor(n*0.01) = 0 ⇔ n ≤ 99,
+     *   即「n ≤ 100 行时截尾完全失效(退化为 min/max)」——实测 98 个聚集值 + 2 个离群值时,
+     *   n=99/100 的正常簇只落进 1 个桶(全部挤成一个标签), n=101 起才恢复 5 个桶。
+     *   现改为「每侧至少截 1 个」, 并按 1% → 5% → 10% 逐级加大,
+     *   直到正常值能落进 ≥2 个桶为止, 保证"正常数据能分开"这个设计承诺在任意样本量下成立。
      */
     const nums = values.map(toNumber);
     const valid = nums.filter(function (n) { return !isNaN(n); });
@@ -149,22 +161,39 @@
       return values.map(function () { return "(空值)"; });
     }
     valid.sort(function (a, b) { return a - b; });
-    if (valid[valid.length - 1] === valid[0]) {
+    const nValid = valid.length;
+    if (valid[nValid - 1] === valid[0]) {
       // 只有一个值，分箱无意义，直接返回原值
       return values.map(function (v) {
         const n = toNumber(v);
         return isNaN(n) ? "(空值)" : String(v);
       });
     }
-    // 1% / 99% 分位数作为截尾边界
-    const p1 = valid[Math.max(0, Math.floor(valid.length * 0.01))];
-    const p99 = valid[Math.min(valid.length - 1, Math.floor(valid.length * 0.99))];
-    const lo = p1, hi = p99;
-    const width = (hi - lo) / nBins;
     // fmt 必须先于下方分支定义, 避免 const 暂时性死区(TDZ)报错
     const fmt = function (x) {
       return String(Math.round(x * 1e5) / 1e5);
     };
+    // 自适应截尾: 每侧至少截 1 个, 保证两端真的被削掉; 至少留 2 个样本
+    const RATIOS = [0.01, 0.05, 0.10];
+    let lo = valid[0], hi = valid[nValid - 1], width = (hi - lo) / nBins;
+    for (let k = 0; k < RATIOS.length; k++) {
+      const trim = Math.min(
+        Math.max(1, Math.round(nValid * RATIOS[k])),
+        Math.max(0, Math.floor((nValid - 2) / 2))
+      );
+      const l2 = valid[trim], h2 = valid[nValid - 1 - trim];
+      const w2 = (h2 - l2) / nBins;
+      lo = l2; hi = h2; width = w2;
+      if (!(w2 > 0)) break;                     // 截尾后区间退化为一点 → 交给下方原值兜底分支
+      const seen = new Set();
+      for (let i = trim; i <= nValid - 1 - trim; i++) {
+        let idx = Math.floor((valid[i] - lo) / width);
+        if (idx >= nBins) idx = nBins - 1;
+        if (idx < 0) idx = 0;
+        seen.add(idx);
+      }
+      if (seen.size >= 2) break;                // 正常值已能落进 ≥2 个桶 → 不再加大截尾
+    }
     if (!(width > 0)) {
       // p1===p99: 正常值高度集中(如 999 个 0 + 1 个离群), 分箱无意义;
       // 直接返回原值, 仅把截尾边界外的离群值标为 <lo / >hi, 避免 [NaN ~ NaN] 标签
@@ -313,33 +342,49 @@
     return n * Math.log(n) - n + 0.5 * Math.log(2 * Math.PI * n) + 1 / (12 * n) - 1 / (360 * n * n * n);
   }
 
-  function hypergeomGEQ(k, N, K, n) {
-    /** P(X >= k)，X ~ 超几何(N 总体, K 成功数, n 抽签数) */
-    let p = 0;
-    const hi = Math.min(K, n);
-    for (let x = Math.max(0, k); x <= hi; x++) {
-      const l = logFact(K) - logFact(x) - logFact(K - x)
-        + logFact(N - K) - logFact(n - x) - logFact(N - K - n + x)
-        - logFact(N) + logFact(n) + logFact(N - n);
-      p += Math.exp(l);
-    }
-    return Math.max(0, Math.min(1, p));
+  function fisherTableProbLog(x, N, K, n) {
+    /** ln P(X = x)，X ~ 超几何(N 总体, K 成功数, n 抽签数) */
+    return logFact(K) - logFact(x) - logFact(K - x)
+      + logFact(N - K) - logFact(n - x) - logFact(N - K - n + x)
+      - logFact(N) + logFact(n) + logFact(N - n);
   }
 
   function fisherTwoTailed(a, b, c, d) {
     /**
-     * 2×2 表 Fisher 精确检验（双侧）:
+     * 2×2 表 Fisher 精确检验（双侧），与 R fisher.test / SciPy fisher_exact 同口径:
      *        NG  非NG
      * 节点   a    b
      * 其余   c    d
      * 返回 p 值(0~1)。用于判断节点 NG 率与整体基线是否有显著差异。
+     *
+     * 口径说明: 标准双侧 = 累加所有「表格概率 ≤ 观测表概率」的表概率之和。
+     * 旧实现用 2×min(单侧) 近似, 实测系统性高估(某类别零 NG 时恰好 2.00×),
+     * 大范围扫描中 2.41% 的 2×2 表会翻转 p<0.05 的显著性结论 → 已改为标准双侧。
      */
     const N = a + b + c + d;
-    if (N === 0) return 1;
+    if (N <= 0) return 1;
     const K = a + c, n = a + b, k = a;
-    const pRight = hypergeomGEQ(k, N, K, n);          // P(X >= k)
-    const pLeft = Math.max(0, 1 - hypergeomGEQ(k + 1, N, K, n)); // P(X <= k)
-    return Math.max(0, Math.min(1, 2 * Math.min(pRight, pLeft)));
+    const lo = Math.max(0, n - (N - K)), hi = Math.min(K, n);
+    if (lo > hi || K < 0 || n < 0) return 1;
+    const lObs = fisherTableProbLog(k, N, K, n);
+    let p = 0;
+    for (let x = lo; x <= hi; x++) {
+      const l = fisherTableProbLog(x, N, K, n);
+      // +1e-7 容差: 浮点误差下与观测表等概率的表必须计入
+      if (l <= lObs + 1e-7) p += Math.exp(l);
+    }
+    return Math.max(0, Math.min(1, p));
+  }
+
+  function pText(p) {
+    /**
+     * p 值的统一显示口径（界面各处共用, 避免一处 "p<0.001"、一处 "p=7.9e-5"）。
+     * p 下溢为 0 时输出 "p<1e-15", 而不是 "p=0.0e+0"（p 不可能恰好为 0）。
+     */
+    if (p === null || p === undefined || typeof p !== "number" || isNaN(p)) return "";
+    if (!(p > 0)) return "p<1e-15";
+    if (p < 0.001) return "p=" + p.toExponential(1);
+    return "p=" + p.toFixed(3);
   }
 
   function erf(x) {
@@ -357,10 +402,10 @@
   }
 
   function ciText(n, ng) {
-    /** hover 用置信区间文本 */
+    /** hover 用置信区间文本（与术语百科/README 统一用「95% 置信区间」全称） */
     if (n < 1) return "";
     const c = wilsonInterval(n, ng);
-    return "95% 区间: " + (c.lo * 100).toFixed(1) + "%~" + (c.hi * 100).toFixed(1) + "%";
+    return "95% 置信区间: " + (c.lo * 100).toFixed(1) + "%~" + (c.hi * 100).toFixed(1) + "%";
   }
 
   function sigText(ngRatio, baseline, n, ng, totalN, totalNg) {
@@ -376,11 +421,11 @@
     const p = fisherTwoTailed(a, b, c, d);
     if (!(p < 0.05)) return "";
     const dir = ngRatio >= baseline ? "偏高" : "偏低";
-    return "显著" + dir + " (p=" + (p < 0.001 ? p.toExponential(1) : p.toFixed(3)) + ")";
+    return "显著" + dir + " (" + pText(p) + ")";
   }
 
   // ---------------------------------------------------------------------
-  // CPK 过程能力计算
+  // Cpk 过程能力计算
   // ---------------------------------------------------------------------
   function meanStd(values) {
     /** values: 数值数组（已过滤 NaN），返回 {n, mean, sd(样本标准差)} */
@@ -433,11 +478,18 @@
   }
 
   function verdictForCpk(cpk) {
-    /** 判级：与 cpk_calculator.html 保持一致的 A/B/C/D 分级 */
-    if (!isFinite(cpk)) return { level: "?", text: "无法判定", color: "#64748b" };
-    if (cpk >= 1.67) return { level: "A", text: "优秀", color: "#1a7f37" };
-    if (cpk >= 1.33) return { level: "B", text: "合格", color: "#0969da" };
-    if (cpk >= 1.0) return { level: "C", text: "边缘", color: "#9a6700" };
+    /**
+     * 判级：与 cpk_calculator.html 保持一致的 A/B/C/D 分级。
+     * ⚠ isFinite(null) === true（Number(null)=0），若只写 !isFinite(cpk) 会让"无有效样本"
+     *   落进阈值比较 → null 当 0 用 → 误报 "D 级·不足"。必须显式拦住 null / 空串 / 非数值，
+     *   与 undefined / NaN 一样返回"无法判定"。
+     */
+    let v = cpk;
+    if (typeof v === "string") v = v.trim() === "" ? NaN : Number(v);
+    if (v === null || v === undefined || !isFinite(v)) return { level: "?", text: "无法判定", color: "#64748b" };
+    if (v >= 1.67) return { level: "A", text: "优秀", color: "#1a7f37" };
+    if (v >= 1.33) return { level: "B", text: "合格", color: "#0969da" };
+    if (v >= 1.0) return { level: "C", text: "边缘", color: "#9a6700" };
     return { level: "D", text: "不足", color: "#cf222e" };
   }
 
@@ -470,6 +522,7 @@
     const bins = opts.bins || 5;
     const maxCardinality = opts.maxCardinality || 30;
     const colorMode = opts.colorMode === "binary" ? "binary" : "gradient";
+    const labelLen = opts.labelLen || {};
     const LABEL_NG = (opts.labels && opts.labels.ng) || "NG";
     const LABEL_OK = (opts.labels && opts.labels.ok) || "OK";
 
@@ -520,10 +573,23 @@
     // 行按完整值查表, 保证同一完整值永远只对应一个节点。
     const labelOfSrc = new Map();   // 完整值 → 最终 label
     const usedLabel = new Set();    // 已占用的 label
+    const lbBudget = labelLen.max || 0;   // 横向字数预算(由渲染层按层间距算出, 0 = 不限制)
     rows.forEach(function (r) {
       if (!labelOfSrc.has(r.src)) {
-        let s = shortenLabel(r.src);
-        if (usedLabel.has(s)) s = r.src;   // 缩短 label 已被其他完整值占用 → 本值用完整值
+        let s = shortenLabel(r.src, labelLen.prefix, labelLen.suffix);
+        if (usedLabel.has(s)) {
+          // 缩短后与已有 label 冲突(不同完整值前缀+后缀相同, 同一产线的条码很常见) →
+          // 在字数预算内重新分配「前缀 / 后缀」的配比以区分, 而不是直接退化成完整值
+          // (完整值往往 20+ 字符, 会撑破布局并压到相邻层的标签上)
+          const budget = lbBudget || ((labelLen.prefix || 10) + (labelLen.suffix || 6) + 3);
+          for (let pre = (labelLen.prefix || 10) + 2; pre <= Math.max(6, budget - 6); pre += 2) {
+            const cand = shortenLabel(r.src, pre, Math.max(2, budget - 3 - pre));
+            if (cand.length > budget) break;
+            s = cand;
+            if (!usedLabel.has(s)) break;
+          }
+          if (usedLabel.has(s)) s = r.src;   // 兜底: 同长同前后缀, 只能上完整值
+        }
         labelOfSrc.set(r.src, s);
         usedLabel.add(s);
       }
@@ -537,7 +603,11 @@
       );
     });
 
-    const layerLists = [srcShort].concat(paramLayers).concat([[LABEL_NG, LABEL_OK]]);
+    // 结果层标签由真实数据生成(而不是固定 [NG, OK]) → 全 NG / 全 OK 时不再渲染
+    // 样本数为 0 的孤立对侧节点(过去会出现一个没有链路的空 OK 节点)
+    const resultList = rows.map(function (r) { return r.isNG ? LABEL_NG : LABEL_OK; });
+
+    const layerLists = [srcShort].concat(paramLayers).concat([resultList]);
 
     // 4. 每层每个值的统计 {ratio, n, ng}（ratio = NG 占比）
     function layerStat(list) {
@@ -558,16 +628,11 @@
 
     const layerStats = [layerStat(srcShort)];
     paramLayers.forEach(function (list) { layerStats.push(layerStat(list)); });
-    // 结果层 NG/OK 的统计 (键用 LABEL_NG/LABEL_OK, 兼容自定义结果标签)
-    const resultStat = {};
-    resultStat[LABEL_NG] = { ratio: 1, n: 0, ng: 0 };
-    resultStat[LABEL_OK] = { ratio: 0, n: 0, ng: 0 };
+    // 结果层统计: 键用 LABEL_NG / LABEL_OK(兼容自定义结果标签), 计数取自真实数据
+    const resultStat = layerStat(resultList);
+    if (!(LABEL_NG in resultStat)) resultStat[LABEL_NG] = { ratio: 1, n: 0, ng: 0 };
+    if (!(LABEL_OK in resultStat)) resultStat[LABEL_OK] = { ratio: 0, n: 0, ng: 0 };
     layerStats.push(resultStat);
-    rows.forEach(function (r) {
-      const key = r.isNG ? LABEL_NG : LABEL_OK;
-      layerStats[layerStats.length - 1][key].n++;
-      if (r.isNG) layerStats[layerStats.length - 1][key].ng++;
-    });
 
     // 去重; 层内按 NG 占比降序(红色热点聚在顶部), 作为初始布局提示, 比字符串排序更直观
     const layerNodes = layerLists.map(function (list, li) {
@@ -616,8 +681,7 @@
     const srcL = [], tgtL = [], valL = [], colorL = [];
     const colLists = [srcShort].concat(paramLayers);
     colLists.forEach(function (list, i) {
-      const rightList = (i + 1 < colLists.length) ? colLists[i + 1] :
-        rows.map(function (r) { return r.isNG ? LABEL_NG : LABEL_OK; });
+      const rightList = (i + 1 < colLists.length) ? colLists[i + 1] : resultList;
       const counts = new Map();
       list.forEach(function (l, r) {
         const key = l + "\u0000" + rightList[r];
@@ -709,6 +773,10 @@
       links: { source: srcL, target: tgtL, value: valL, color: colorL },
       title: title,
       baselineNg: baselineNg,
+      // 逐行层标签(与传入 data 的行序一一对应, 第 0 层为源列原始值):
+      // 供「点击节点 → 筛选子集」复用出图时的分箱结果。时间演化切片下切片与全量的
+      // 分箱边界不同, 若筛选时用全量重算会得到与图上节点不同的标签 → 筛出 0 行。
+      rowLayerLabels: [rows.map(function (r) { return r.src; })].concat(paramLayers),
       // 每层信息: {name: 字段名, indices: 该层节点索引} —— 用于 X 轴层标题
       layers: layerNodes.map(function (layer, li) {
         return {
@@ -720,11 +788,96 @@
   }
 
   // ---------------------------------------------------------------------
+  // 结果列取值体检: 找出「未被勾选为不良」的取值
+  // ---------------------------------------------------------------------
+  const OK_ISH = ["OK", "PASS", "PASSED", "合格", "正常", "良品", "良好", "GOOD", "TRUE", "Y", "是", "1"];
+  function unclassifiedResultValues(data, resultCol, ngValues) {
+    /**
+     * 返回结果列里「既没被勾选为不良、也不像常规合格值」的取值 + 计数。
+     * 这些取值在 buildSankey 里会被按 OK 计入, 会让 NG 率偏低 —— 必须在界面上明确提示,
+     * 否则用户会以为显示的 NG 率就是真实不良率。
+     * 实测: 结果值 FAIL/PASS/REWORK 且只勾 FAIL 时, 界面显示 NG 占比 20.0%,
+     *      而 FAIL+REWORK 的真实不良率是 40.0%。
+     */
+    const ngSet = {};
+    (ngValues || []).forEach(function (v) { ngSet[String(v).trim().toUpperCase()] = true; });
+    const agg = new Map();
+    (data || []).forEach(function (r) {
+      const raw = String(r[resultCol] === null || r[resultCol] === undefined ? "" : r[resultCol]).trim();
+      if (raw === "") return;
+      const up = raw.toUpperCase();
+      if (ngSet[up]) return;
+      if (OK_ISH.indexOf(up) >= 0) return;
+      agg.set(raw, (agg.get(raw) || 0) + 1);
+    });
+    return Array.from(agg.entries())
+      .map(function (e) { return { value: e[0], n: e[1] }; })
+      .sort(function (a, b) { return b.n - a.n; });
+  }
+
+  // ---------------------------------------------------------------------
   // 重要列自动识别: 信息增益（相对 NG/OK 结果）
   // ---------------------------------------------------------------------
   function entropy(p) {
     if (!(p > 0) || p >= 1) return 0;
     return -p * Math.log2(p) - (1 - p) * Math.log2(1 - p);
+  }
+
+  // ---------------------------------------------------------------------
+  // 时间列识别（全站唯一口径）
+  // ---------------------------------------------------------------------
+  // 曾经是三套口径: 数据质量报告用 /时间|时刻|日期|date|time/, 时间演化与时段分析用
+  // /时间|时刻|date|time/ —— 结果列名叫「日期」时, 质量报告标它是"时间", 时间演化却不触发。
+  const TIME_COL_RE = /时间|时刻|日期|date|time/i;
+  function isTimeColumnName(name) {
+    return TIME_COL_RE.test(String(name === null || name === undefined ? "" : name));
+  }
+
+  // ---------------------------------------------------------------------
+  // 元数据列名识别（scoreColumns 与 Cpk 参数列共用同一套口径, 避免两处不一致）
+  // ---------------------------------------------------------------------
+  const META_KW_CN = [
+    "时间", "时刻", "日期", "cdate", "datetime",
+    "编号", "单据", "工单", "批次", "批号", "pcd",
+    "设备", "车间", "线别", "部门", "站点", "通道",
+    "异常", "错误", "retest", "rework", "复测", "返工", "操作员",
+  ];
+  // 英文元数据词分三档匹配, 兼顾"不漏排拼接写法(UserName/PCID)"与"不误杀普通英文词(candidate)":
+  //   短缩写(id/no/sn): 词边界 or 整词 or 「≤6 字符且以 id 结尾」(PCID/UUID)
+  //   长实词(user/name/code/operator): 允许在单词内子串匹配(用户名/文件名/条码码值都含它们)
+  //   时间词(time/date): 只认词边界或驼峰切词后的整词
+  //     —— 若也对子串放行, "candidate" 会因为结尾恰好是 "date" 而被误排。
+  const EX_EN_SHORT = ["id", "no", "sn"];
+  const EX_EN_SUB = ["user", "name", "code", "operator"];
+  const EX_EN_WORD = ["time", "date"];
+  function camelWords(s) {
+    return String(s)
+      .replace(/([a-z0-9])([A-Z])/g, "$1 $2")          // userName → user Name
+      .replace(/([A-Z]{2,})([A-Z][a-z])/g, "$1 $2")    // PCIDValue → PCID Value
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter(function (w) { return !!w; });
+  }
+  function hitExcludeEn(low) {
+    const parts = camelWords(low);
+    const flat = parts.join(" ");
+    if (!flat) return false;
+    if (EX_EN_SHORT.some(function (k) {
+      return new RegExp("(^|[^a-z0-9])" + k + "([^a-z0-9]|$)").test(flat) ||
+        parts.indexOf(k) >= 0 ||
+        (k === "id" && /id$/.test(flat) && flat.length <= 6);
+    })) return true;
+    if (EX_EN_SUB.some(function (k) { return flat.indexOf(k) >= 0; })) return true;
+    return EX_EN_WORD.some(function (k) {
+      return new RegExp("(^|[^a-z0-9])" + k + "([^a-z0-9]|$)").test(flat) || parts.indexOf(k) >= 0;
+    });
+  }
+  function isMetaColumnName(name, extraKw) {
+    /** 列名是否属于「时间 / 编号 / 设备 / 工位」这类不该当分析参数的元数据 */
+    const low = String(name === null || name === undefined ? "" : name).toLowerCase();
+    if (!low) return false;
+    if (META_KW_CN.concat(extraKw || []).some(function (k) { return low.indexOf(k) >= 0; })) return true;
+    return hitExcludeEn(low);
   }
 
   function scoreColumns(data, header, sourceCol, resultCol, ngValues, bins, maxRows) {
@@ -761,20 +914,7 @@
       return flat;
     }
 
-    // 元数据列名启发式排除
-    // 中文词/复合词用子串匹配; 英文短词(id/no/user/name/code/time/date)用词边界匹配,
-    // 避免 "candidate" 被 "id" 误杀、"number" 被 "no" 误杀这类子串误伤
-    const excludeKw = [
-      "时间", "时刻", "日期", "cdate", "datetime",
-      "编号", "单据", "工单", "批次", "批号", "pcd",
-      "设备", "车间", "线别", "部门", "站点", "通道",
-      "异常", "错误", "retest", "rework", "复测", "返工", "操作员",
-    ];
-    const excludeEn = ["time", "date", "id", "no", "user", "name", "code"];
-    // 词边界正则预编译: 避免每列循环内 new RegExp(列多时多次构造)
-    const excludeEnRe = excludeEn.map(function (k) {
-      return new RegExp("(^|[^a-z0-9])" + k + "([^a-z0-9]|$)");
-    });
+    // 元数据列名启发式排除 → 统一走 isMetaColumnName(与 Cpk 参数列同一套口径)
     // 故障分类列例外: 列名同时含「故障信号词」与「分类特征词」(如 异常原因 / 错误代码 / 不良类别)
     // 这类列是"问题到底出在哪"的直接证据, 不能被黑名单一刀切排除。
     const faultClassKw = ["原因", "代码", "类别", "分类", "说明", "描述", "备注", "类型"];
@@ -785,8 +925,7 @@
       const low = String(col).toLowerCase();
       const isFaultClass = faultClassKw.some(function (k) { return low.indexOf(k) >= 0; }) &&
                            faultSignalKw.some(function (k) { return low.indexOf(k) >= 0; });
-      const hitExclude = excludeKw.some(function (k) { return low.indexOf(k) >= 0; }) ||
-        excludeEnRe.some(function (re) { return re.test(low); });
+      const hitExclude = isMetaColumnName(col);
       if (!isFaultClass && hitExclude) { scores[col] = -1; return; }
 
       const vals = data.map(function (r) {
@@ -828,7 +967,7 @@
     /**
      * 对「候选列 X 的每个类别 × 基准列 Y 的每个标签」统计组合 FAIL 浓度。
      * 用于把被信息增益漏掉的"组合/交互根因"捞回来 —— 例如注水阀=1/2档本身
-     * FAIL 率只有 8.8%/10.7%, 注水量低桶 100% FAIL, 但"注水阀=1档 × 注水量低桶"
+     * FAIL 率分别只有 4.7%/9.9%, 注水量低桶 100% FAIL, 但"注水阀=2档 × 注水量低桶"
      * 的组合会以 100% FAIL 浓度出现, 且与任一单列都有可观测差异。
      *
      * opts:
@@ -948,7 +1087,7 @@
       });
       let type = "text";
       const low = String(col).toLowerCase();
-      if (/时间|时刻|日期|date|time/.test(low)) type = "time";
+      if (isTimeColumnName(low)) type = "time";
       else if (isNumericColumn(vals)) type = isIntegerLowCardinality(vals, 30) ? "int" : "num";
       return { name: col, type: type, missingRate: n ? missing / n : 0, uniq: uniq.size, sample: vals.length ? String(vals[0]).slice(0, 14) : "" };
     });
@@ -1203,8 +1342,13 @@
     verdictForCpk: verdictForCpk,
     wilsonInterval: wilsonInterval,
     fisherTwoTailed: fisherTwoTailed,
+    pText: pText,
     ciText: ciText,
     sigText: sigText,
+    unclassifiedResultValues: unclassifiedResultValues,
+    isMetaColumnName: isMetaColumnName,
+    isTimeColumnName: isTimeColumnName,
+    toNumber: toNumber,
   };
 
   if (typeof module !== "undefined" && module.exports) {
