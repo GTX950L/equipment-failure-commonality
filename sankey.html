@@ -382,7 +382,7 @@
 <header>
   <div class="head-row">
     <div>
-      <h1>🔧 设备问题共性分析 · 桑基图<span class="ver">v3.10.0</span></h1>
+      <h1>🔧 设备问题共性分析 · 桑基图<span class="ver">v3.10.1</span></h1>
       <p>上传数据表 → 自动识别表头 → 打钩选列 → 出图 · 离线版 · 无需安装任何软件 / 数据不出本机</p>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -488,7 +488,7 @@
     <div id="compareWrap" style="display:none;margin-top:12px"></div>
     <div style="margin-top:8px">
       配色模式：
-      <label class="chk"><input type="radio" name="colorMode" value="gradient" checked> 科学渐变（红-灰-蓝）</label>
+      <label class="chk"><input type="radio" name="colorMode" value="gradient" checked> 科学渐变（蓝 → 灰 → 红）</label>
       <label class="chk"><input type="radio" name="colorMode" value="binary"> JMP 二色（红 / 蓝）</label>
     </div>
     <div id="statLine" class="legend"></div>
@@ -538,7 +538,7 @@
   </div>
 </div>
 
-<footer>equipment-failure-commonality v3.10.0 · 设备问题共性分析 · 离线版 · 数据仅在你的浏览器内处理，不会上传任何内容 · <a href="https://github.com/GTX950L/equipment-failure-commonality" target="_blank" rel="noopener" style="color:var(--c-primary);text-decoration:none">GitHub 仓库</a></footer>
+<footer>equipment-failure-commonality v3.10.1 · 设备问题共性分析 · 离线版 · 数据仅在你的浏览器内处理，不会上传任何内容 · <a href="https://github.com/GTX950L/equipment-failure-commonality" target="_blank" rel="noopener" style="color:var(--c-primary);text-decoration:none">GitHub 仓库</a></footer>
 
 <div id="toast"></div>
 
@@ -1219,9 +1219,43 @@
       .map(function(c){ return { col: c, s: (scores[c] === undefined) ? 0 : scores[c] }; })
       .filter(function(e){ return e.s > 0; })
       .sort(function(a, b){ return b.s - a.s; });
-    var autoCount = Math.min(5, ranked.length);
-    if(autoCount === 0){ setInfo("没有找到能区分 NG 的参数列（可能数据本身 NG 极少或每列都无关）", "warn"); return; }
-    var top = ranked.slice(0, autoCount);
+    // 离散低基数参数 = 档位/类别这类"能直接调的工艺设定值"(如注水阀 1/2/3/4 档)。
+    // 它天然 IG 低(只有 4 个值)，会被连续参数挤出推荐名次，但恰恰是最可能调的根因。
+    // 离散低基数"档位"列 = 能直接调的工艺设定值(注水阀 1/2/3/4 档)。
+    // 判据要严: 除气温度这种 24 / 24.2 / 23.7 的窄幅连续测量值也算"唯一值只有 6 个",
+    // 但它是测量结果、不是档位, 不能拿去当"上游档位列"占位 —— 所以要求全整数或全文本。
+    function isDiscreteLowCard(col){
+      var seen = {}, vals = [], limit = Math.min(state.rows.length, 2000);
+      for(var i=0;i<limit;i++){
+        var v = state.rows[i][col];
+        var k = (v === null || v === undefined) ? "" : String(v).trim();
+        if(!k || seen[k]) continue;
+        seen[k] = 1; vals.push(k);
+        if(vals.length > 8) return false;
+      }
+      if(vals.length < 2) return false;
+      var allInt = vals.every(function(s){ return /^-?\d+$/.test(s); });
+      var allText = vals.every(function(s){ return isNaN(Number(s)); });
+      return allInt || allText;
+    }
+    // 故障分类列(异常原因/错误代码)是 NG 判定**之后**才填的后置标注, IG 恒等于 1.000。
+    // 放行到排名面板(能看、能手动勾), 但不进默认勾选 ——
+    // 否则它会霸占参数层名额, 把真正能调的工艺参数全压在后面, 决策树也只会吐出同义反复的规则。
+    var eligible = ranked.filter(function(e){ return !SankeyCore.isFaultClassColumn(e.col); });
+    if(!eligible.length){ setInfo("没有找到能区分 NG 的工艺参数列（可能数据本身 NG 极少，或除故障分类列外每列都无关）", "warn"); return; }
+    var QUOTA = 5;
+    var top = eligible.slice(0, Math.min(QUOTA, eligible.length));
+    // 上游档位列保护: 若 Top-N 里一个离散低基数列都没有, 用排名最靠前的它替换末位
+    var note = "";
+    var hasDisc = top.some(function(e){ return isDiscreteLowCard(e.col); });
+    if(top.length >= 3 && !hasDisc){
+      var upstream = eligible.filter(function(e){ return top.indexOf(e) < 0 && isDiscreteLowCard(e.col); })[0];
+      if(upstream){
+        var dropped = top[top.length - 1];
+        top = top.slice(0, top.length - 1).concat([upstream]);
+        note = "已为上游档位列「" + upstream.col + "」保留 1 个位置（替换末位「" + dropped.col + "」，它排在 " + (ranked.indexOf(upstream) + 1) + " 位，靠 IG 排序永远进不了前 " + QUOTA + "）";
+      }
+    }
     // 清空旧勾选, 勾选推荐列
     document.querySelectorAll("#paramList input[type=checkbox]").forEach(function(b){ b.checked = false; });
     document.querySelectorAll("#paramList input[type=checkbox]").forEach(function(b){
@@ -1229,8 +1263,17 @@
     });
     state.lastRecTop = top.map(function(e){ return e.col; });
     if(window.__syncParamCount) window.__syncParamCount();
-    setInfo("已按「NG 集中度」推荐勾选 " + autoCount + " 列: " + top.map(function(e){ return e.col; }).join(" / ") + "（可手动增删）", "ok");
+    var faultCols = ranked.filter(function(e){ return SankeyCore.isFaultClassColumn(e.col); }).map(function(e){ return e.col; });
+    var msg = "已按「NG 集中度」推荐勾选 " + top.length + " 列: " + top.map(function(e){ return e.col; }).join(" / ") + "（可手动增删）";
+    if(faultCols.length) msg += "；故障分类列（" + faultCols.join(" / ") + "）未默认勾选 —— 它是 NG 之后才填的标注、不是工艺参数，需要时在下方手动勾选";
+    if(note) msg += "；" + note;
+    setInfo(msg, "ok");
     renderRecDetail(ranked, top, bins, ngVals);
+    // 勾选变了 → Cpk 的默认参数要跟着对齐。
+    // 否则 initCpkPanel 早早把默认设成「表头第一个数值列」, 之后再推荐也不会改,
+    // 报告里就会出现「分析参数 5 列」却按一个没人选过的列算 Cpk 的错位。
+    if(typeof renderCpkParams === "function") renderCpkParams(true);
+    if(typeof scheduleCalcCpk === "function") scheduleCalcCpk();
   }
 
   // 推荐详情: 完整排名 + 一键补勾 + 组合 FAIL 浓度线索
@@ -1239,7 +1282,7 @@
     var holder = $("recDetail");
     if(!holder) return;
     holder.innerHTML = "";
-    var autoCount = Math.min(5, ranked.length);
+    var autoCount = top.length;
     var topCols = top.map(function(e){ return e.col; });
     var po = state.processOrder || [];
     var poIdx = {};
@@ -1284,7 +1327,11 @@
       var status = isTop ? '<span class="rec-ok">已勾选</span>' : '<span class="rec-no">未勾选</span>';
       var btn = isTop ? '' : '<button class="sec rec-add" data-col="' + e.col + '">勾选</button>';
       var posTxt = hasProc && (e.col in poIdx) ? ' · 工序' + (poIdx[e.col] + 1) : '';
-      html += '<tr class="' + (isTop ? 'rec-row-top' : '') + '"><td>' + (i + 1) + '</td><td>' + e.col + badge(e.col) + upTip(e.col, isTop) + '</td><td>' + e.s.toFixed(3) + posTxt + '</td><td>' + status + '</td><td>' + btn + '</td></tr>';
+      // 故障分类列标注: 它 IG≈1 但属于 NG 后的标注, 不能当工艺参数读
+      var fTag = SankeyCore.isFaultClassColumn(e.col)
+        ? '<span class="badge-down" title="该列是 NG 判定之后才填写的后置标注，不是可调的工艺参数；可作证据查看，不宜作为根因层出图">结果后置标注</span>'
+        : '';
+      html += '<tr class="' + (isTop ? 'rec-row-top' : '') + '"><td>' + (i + 1) + '</td><td>' + e.col + badge(e.col) + fTag + upTip(e.col, isTop) + '</td><td>' + e.s.toFixed(3) + posTxt + '</td><td>' + status + '</td><td>' + btn + '</td></tr>';
     });
     html += '</table>';
     html += '<div class="rec-tip">' + (hasProc
@@ -1293,19 +1340,25 @@
     html += '</div>';
     // 分析线索(折叠): 组合线索 / 决策树 / 时段 / 强相关 — 汇总到可展开块, 避免平铺占屏
     var clueHtml = "", nCombo = 0, nRules = 0, nBands = 0, nPc = 0;
-    var candRest = ranked.slice(autoCount).map(function(e){ return e.col; });
+    // 未勾选列 = 排名里没被选中的（不能按 slice(autoCount) 切，那会把"替换进来的上游列"当成未勾选）
+    // 同时剔除故障分类列：拿"结果后置标注"去组合，只会刷出同义反复的组合
+    var candRest = ranked
+      .filter(function(e){ return topCols.indexOf(e.col) < 0 && !SankeyCore.isFaultClassColumn(e.col); })
+      .map(function(e){ return e.col; });
     if(candRest.length && topCols.length){
       var combo = SankeyCore.comboNgAnalysis({
         data: state.rows, candCols: candRest, baseCols: topCols,
-        resultCol: resultCol(), ngValues: ngVals, bins: bins
+        resultCol: resultCol(), ngValues: ngVals, bins: bins, maxResults: 40
       });
       if(combo.length){
-        // 故障分类列(异常原因/错误代码)与工艺参数组合会刷屏, 单独放后面
-        var faultKw = ["异常原因", "错误代码"];
-        var isFault = function(c){ return faultKw.indexOf(c.baseCol) >= 0 || faultKw.indexOf(c.col) >= 0; };
-        var comboMain = combo.filter(function(c){ return !isFault(c); });
-        var comboFault = combo.filter(isFault);
-        var comboShow = comboMain.slice(0, 5).concat(comboFault.slice(0, 5));
+        // 三类分开: 工艺交互 / 故障分类列(结果后置标注) / 数据缺失(空值参与)
+        // 空值组合的 FAIL 率天然接近 100%, 混在一起排会把真正的工艺交互挤掉
+        var isFault = function(c){ return SankeyCore.isFaultClassColumn(c.baseCol) || SankeyCore.isFaultClassColumn(c.col); };
+        var isMiss = function(c){ return c.missing === true; };
+        var comboProc = combo.filter(function(c){ return !isFault(c) && !isMiss(c); });
+        var comboFault = combo.filter(function(c){ return isFault(c) && !isMiss(c); });
+        var comboMiss = combo.filter(isMiss);
+        var comboShow = comboProc.slice(0, 5).concat(comboFault.slice(0, 3));
         nCombo = comboShow.length;
         clueHtml += '<div class="rec-combo"><div class="rec-title">🔍 组合线索（未勾选列 × 已勾选列 的高 FAIL 组合，可能是交互根因）</div><ul>';
         comboShow.forEach(function(c){
@@ -1314,12 +1367,19 @@
           var comboP = (c.p !== undefined && c.p !== null) ? ('；组合 Fisher ' + pFmt(c.p) + (c.sig ? '（显著）' : '（不显著）')) : '';
           clueHtml += '<li><span class="rate">' + c.col + '=' + xStr + ' × ' + c.baseCol + '=' + yStr + ' → ' + c.ng + '/' + c.n + ' FAIL（' + Math.round(c.rate * 100) + '%）</span>　<span class="muted">单看：' + c.col + '=' + xStr + ' 仅 ' + Math.round(c.xRate * 100) + '%，' + c.baseCol + '=' + yStr + ' 为 ' + Math.round(c.yRate * 100) + '%' + comboP + '</span></li>';
         });
-        clueHtml += '</ul></div>';
+        clueHtml += '</ul>';
+        if(comboMiss.length){
+          clueHtml += '<div class="rec-tip">另有 <b>' + comboMiss.length + '</b> 条**空值参与**的组合（如「注水量 × 除气真空值=空值 → 100% FAIL」）未列入 —— 这属于采集缺失，不是工艺交互，建议先核对这些工序是否漏做/漏填。</div>';
+        }
+        clueHtml += '</div>';
       }
     }
     // 决策树规则: 什么条件下最可能 NG
-    if(topCols.length){
-      var rules = SankeyCore.buildDecisionRules(state.rows, state.header, topCols, resultCol(), ngVals, { maxDepth: 3, minLeaf: 5 });
+    // 候选里剔除故障分类列 —— 它们 IG≡1, 贪心分裂第一步就会选它, 结果只吐出
+    // 「若 异常原因∈{封存量NG…} → 100% FAIL」这种用结果解释结果的规则。
+    var ruleCols = topCols.filter(function(c){ return !SankeyCore.isFaultClassColumn(c); });
+    if(ruleCols.length){
+      var rules = SankeyCore.buildDecisionRules(state.rows, state.header, ruleCols, resultCol(), ngVals, { maxDepth: 3, minLeaf: 5 });
       if(rules.length){
         nRules = Math.min(6, rules.length);
         clueHtml += '<div class="rec-combo"><div class="rec-title">🌳 决策树规则（自动挖掘「什么条件下最可能 NG」）</div><ul>';
@@ -1342,7 +1402,10 @@
             var bp = (b.p !== undefined && b.p !== null) ? (' · Fisher ' + pFmt(b.p) + (b.sig ? '（显著）' : '')) : '';
             clueHtml += '<li><span class="rate">' + b.band + '</span>　<span class="muted">' + b.n + ' 条 · NG 率 ' + (b.rate * 100).toFixed(1) + '%' + bp + '</span></li>';
           });
-          clueHtml += '</ul><div class="rec-tip">最高时段为 ' + tb.peakBand.band + '（' + (tb.peakBand.rate * 100).toFixed(1) + '%）。若显著高于其他时段，优先排查该班次/时段的设备与操作。</div></div>';
+          var bandTip = tb.anySig
+            ? '最高时段为 ' + tb.peakBand.band + '（' + (tb.peakBand.rate * 100).toFixed(1) + '%），且与其余时段差异显著 —— 优先排查该班次/时段的设备与操作。'
+            : '最高时段为 ' + tb.peakBand.band + '（' + (tb.peakBand.rate * 100).toFixed(1) + '%），但各时段差异均不显著 —— 本次数据不支持班次效应，不必按班次分线排查。';
+          clueHtml += '</ul><div class="rec-tip">' + bandTip + '</div></div>';
         }
       }
     }
@@ -1489,30 +1552,50 @@
   $("selBins").addEventListener("change", function(){ renderParams(); });
 
   // ---------- 源列智能提醒 ----------
-  // 当源列唯一值数超过行数 50% 时提示: 每条记录几乎都不同, 不适合做源列(会出现巨型"其他"节点)
+  // 唯一值超过行数 50% 时提示。但要区分两类列:
+  //   · 条码/序列号这类标识列 —— 唯一值 100% 是它的正常属性(每件产品一个),
+  //     旧版也报「不适合做源列, 建议改用工序参数列做首层」, 与 README「源列 = 料号/条码/型号」
+  //     自相矛盾; 而且每次载入都弹, 会训练用户忽略警告。
+  //   · 普通文本列(操作员/工位备注) —— 这才是真的"一节点一条", 该警告。
   function warnIfHighCardinalitySource(){
     var col = sourceCol();
     if(!col || !state.rows.length) return;
-    var seen = new Set(), limit = Math.min(state.rows.length, 1000);
-    for(var i=0;i<limit;i++) seen.add(String(state.rows[i][col]));
+    var seen = new Set(), limit = Math.min(state.rows.length, 1000), lenSum = 0, lenN = 0;
+    for(var i=0;i<limit;i++){
+      var raw = state.rows[i][col];
+      var s = String(raw === null || raw === undefined ? "" : raw);
+      seen.add(s);
+      if(i < 200 && s){ lenSum += s.length; lenN++; }
+    }
     // 分母用采样量(limit)而非全量行数: 否则 >2000 行时唯一值采样被截断到 1000,
     // ratio 永远 <=0.5, 预警会悄悄失效
     var ratio = seen.size / limit;
-    var sampled = state.rows.length > limit;
     var tip = $("srcHighCardTip");
-    if(ratio > 0.5){
-      if(!tip){
-        tip = document.createElement("div");
-        tip.id = "srcHighCardTip";
-        tip.className = "hint";
-        tip.style.color = "var(--mar)";
-        tip.style.marginTop = "4px";
-        var wrap = $("selSource").closest("label");
-        (wrap || $("panelSel")).appendChild(tip);
-      }
-      tip.textContent = "⚠ 该列在采样 " + limit + " 行中唯一值占 " + (ratio*100).toFixed(0) + "%（" + seen.size + " 个唯一值）" + (sampled ? "，全量 " + state.rows.length + " 行已采样估计" : "") + "，几乎每条都不同，做源列会出现巨型「其他」节点。若想看产品共性，建议改用工序参数列做首层。";
-    } else if(tip){
-      tip.remove();
+    if(ratio <= 0.5){ if(tip) tip.remove(); return; }
+    var sampled = state.rows.length > limit;
+    var avgLen = lenN ? lenSum / lenN : 0;
+    var low = String(col).toLowerCase();
+    // 标识类: 列名像条码/序列号, 或唯一值率≥95% 且值较长(典型产品唯一标识)
+    var idLike = /条码|序列|流水|编码|序号|serial|barcode|uuid|guid|^sn$|sn号/.test(low) ||
+                 (ratio >= 0.95 && avgLen >= 8);
+    if(!tip){
+      tip = document.createElement("div");
+      tip.id = "srcHighCardTip";
+      tip.className = "hint";
+      tip.style.marginTop = "4px";
+      var wrap = $("selSource").closest("label");
+      (wrap || $("panelSel")).appendChild(tip);
+    }
+    if(idLike){
+      tip.style.color = "var(--muted)";
+      tip.textContent = "ℹ 该列唯一值占 " + (ratio*100).toFixed(0) + "%（" + seen.size + " 个）" +
+        (sampled ? "（采样 " + limit + " 行估计）" : "") +
+        " —— 对条码/序列号这类标识列属正常。图表按 NG 数挑 Top-N 显示，其余合并为「其他」（点「其他」可展开明细）。";
+    } else {
+      tip.style.color = "var(--mar)";
+      tip.textContent = "⚠ 该列在采样 " + limit + " 行中唯一值占 " + (ratio*100).toFixed(0) + "%（" +
+        seen.size + " 个唯一值）" + (sampled ? "，全量 " + state.rows.length + " 行已采样估计" : "") +
+        "，几乎每条都不同 —— 做源列会产生大量「一节点一条」的碎片，看不出共性。若想看产品共性，建议改用工序参数列做首层。";
     }
   }
 
@@ -1591,13 +1674,19 @@
     if(boxes) boxes.querySelectorAll("input[type=checkbox]:checked").forEach(function(b){ params.push(b.value); });
     var paramSep = (state.processOrder && state.processOrder.length) ? " → " : "、";
     lines.push("分析参数（" + params.length + " 列）：" + (params.join(paramSep) || "未勾选"));
+    // 故障分类列必须在抬头点名 —— 它是 NG 后的标注, 混在"分析参数"里会让读者误信规则的可操作性
+    var faultInParams = params.filter(function(c){ return SankeyCore.isFaultClassColumn(c); });
+    if(faultInParams.length){
+      lines.push("> 其中「" + faultInParams.join("」「") + "」属于**故障分类列**（NG 判定之后才填写的后置标注），不参与下面的决策树挖掘 —— 用结果解释结果是同义反复，无法据此调参数。它们作为证据在桑基图与组合线索里呈现。");
+    }
     // 工序
     if(state.processOrder && state.processOrder.length) lines.push("工序顺序：" + state.processOrder.join(" → "));
     // 决策树规则（证据由强到弱：规则 → 组合 → 相关 → 时段）
     lines.push("");
     lines.push("## 一、决策树规则（什么条件下最可能 NG）");
-    if(params.length){
-      var rules = SankeyCore.buildDecisionRules(state.rows, state.header, params, resultCol(), ngVals.length ? ngVals : ["FAIL"]);
+    var ruleParams = params.filter(function(c){ return !SankeyCore.isFaultClassColumn(c); });
+    if(ruleParams.length){
+      var rules = SankeyCore.buildDecisionRules(state.rows, state.header, ruleParams, resultCol(), ngVals.length ? ngVals : ["FAIL"]);
       if(rules.length){
         rules.forEach(function(r){
           var txt = r.conds.map(function(c){ return c.sign ? c.text : "非(" + c.text + ")"; }).join(" 且 ");
@@ -1605,20 +1694,37 @@
         });
       } else lines.push("未挖出显著规则（样本不足或参数与 NG 无明显组合关系）。");
     } else lines.push("未勾选参数列，跳过规则挖掘。");
-    // 组合线索
+    // 组合线索: 分三类呈现 —— 工艺交互 / 故障分类 / 数据缺失。
+    // 旧版把三者混在一起按 FAIL 率排序, 实测前 4 条全是「空值 × 空值 → 100% FAIL」,
+    // 真正能调的工艺交互(注水阀 × 注水量)被挤到后面, 且空值对会被误读成交互根因。
     lines.push("");
     lines.push("## 二、组合线索（交互根因）");
     if(params.length && ngVals.length){
-      var combo = SankeyCore.comboNgAnalysis({ data: state.rows, candCols: params, baseCols: params, resultCol: resultCol(), ngValues: ngVals, bins: parseInt($("selBins") ? $("selBins").value : 5, 10) });
+      var combo = SankeyCore.comboNgAnalysis({ data: state.rows, candCols: params, baseCols: params, resultCol: resultCol(), ngValues: ngVals, bins: parseInt($("selBins") ? $("selBins").value : 5, 10), maxResults: 60 });
       if(combo.length){
-        // 与推荐面板一致: 故障分类列(异常原因/错误代码)的组合放后面, 避免刷屏冲淡工艺组合
-        var faultKw = ["异常原因", "错误代码"];
-        var isFault = function(c){ return faultKw.indexOf(c.baseCol) >= 0 || faultKw.indexOf(c.col) >= 0; };
-        var comboShow = combo.filter(function(c){ return !isFault(c); }).slice(0, 5).concat(combo.filter(isFault).slice(0, 3));
-        comboShow.forEach(function(c){
+        var isFault = function(c){ return SankeyCore.isFaultClassColumn(c.baseCol) || SankeyCore.isFaultClassColumn(c.col); };
+        var isMiss = function(c){ return c.missing === true; };
+        var procCombo = combo.filter(function(c){ return !isFault(c) && !isMiss(c); });
+        var faultCombo = combo.filter(function(c){ return isFault(c) && !isMiss(c); });
+        var missCombo = combo.filter(isMiss);
+        var fmtCombo = function(c){
           var cp = (c.p !== undefined && c.p !== null) ? ("，组合 Fisher " + pFmt(c.p) + (c.sig ? "（显著）" : "（不显著）")) : "";
           lines.push("- " + c.col + "=" + c.x + " × " + c.baseCol + "=" + c.y + " → " + c.ng + "/" + c.n + " FAIL（" + Math.round(c.rate * 100) + "%）" + cp);
-        });
+        };
+        if(procCombo.length){
+          procCombo.slice(0, 5).forEach(fmtCombo);
+        } else lines.push("- 未发现工艺参数之间的高 NG 组合。");
+        if(faultCombo.length){
+          lines.push("");
+          lines.push("> 以下为**故障分类列**（结果后置标注，不是工艺参数）的组合：它直接记录了问题出在哪一步，是最直接的证据，但不能反过来当根因调参数。");
+          faultCombo.slice(0, 3).forEach(fmtCombo);
+        }
+        if(missCombo.length){
+          lines.push("");
+          lines.push("### 二·B 数据缺失模式（空值参与的组合）");
+          lines.push("> 这些组合里有一侧取值为空，说明该工序没有记录 —— 属于**采集缺失**，不是工艺交互根因。建议先核对采集完整性（是否漏做/漏填该工序），排除后再看上面的工艺组合。");
+          missCombo.slice(0, 4).forEach(fmtCombo);
+        }
       } else lines.push("未发现显著组合。");
     } else lines.push("未勾选参数列，跳过组合分析。");
     // 同源参数
@@ -1627,7 +1733,8 @@
     if(params.length >= 2){
       var pc = SankeyCore.pairCorrelation(state.rows, params.slice(0, 12), 5, 30);
       if(pc.length){
-        pc.forEach(function(p){ var pp = (p.p !== undefined && p.p !== null && !isNaN(p.p)) ? ("，p=" + pFmt(p.p)) : ""; lines.push("- " + p.a + " × " + p.b + " = " + p.r + "（|r|≥0.5，仅数值列计算 Pearson" + pp + "，可能是同一根因的下游表现）"); });
+        // pFmt 返回的已经是「p=0.001」这种完整写法，不能再加前缀，否则会输出「p=p<1e-15」
+        pc.forEach(function(p){ var pp = (p.p !== undefined && p.p !== null && !isNaN(p.p)) ? ("，" + pFmt(p.p)) : ""; lines.push("- " + p.a + " × " + p.b + " = " + p.r + "（|r|≥0.5，仅数值列计算 Pearson" + pp + "，可能是同一根因的下游表现）"); });
       } else lines.push("未发现 |r|≥0.5 的强相关对。");
     } else lines.push("参数少于 2 列，跳过同源分析。");
     // 时段效应
@@ -1640,9 +1747,19 @@
         tb.bands.forEach(function(b){ var bp = (b.p !== undefined && b.p !== null) ? ("，Fisher " + pFmt(b.p) + (b.sig ? "（显著）" : "")) : ""; lines.push("- " + b.band + "：" + b.n + " 条，NG 率 " + (b.rate * 100).toFixed(1) + "%" + bp); });
         var sortedBands = tb.bands.slice().sort(function(a, b){ return b.rate - a.rate; });
         var secondBand = sortedBands.length > 1 ? sortedBands[1] : null;
-        lines.push("**结论**：" + tb.peakBand.band + " NG 率最高（" + (tb.peakBand.rate * 100).toFixed(1) + "%）" +
-          (secondBand ? "，次高 " + secondBand.band + " " + (secondBand.rate * 100).toFixed(1) + "%" : "") +
-          "；若显著高于其他时段，优先排查该班次/时段的设备与操作。");
+        var head = tb.peakBand.band + " NG 率最高（" + (tb.peakBand.rate * 100).toFixed(1) + "%）" +
+          (secondBand ? "，次高 " + secondBand.band + " " + (secondBand.rate * 100).toFixed(1) + "%" : "");
+        // 旧版无论是否显著都写「若显著高于其他时段，优先排查」—— 把判断推回给读者。
+        // 现场拿去开会的人不会去查 p=0.303 意味着什么, 所以这里直接给结论。
+        var sigBands = tb.bands.filter(function(b){ return b.sig; });
+        if(tb.anySig){
+          lines.push("**结论**：" + head + "；" + sigBands[0].band + (sigBands.length > 1 ? " 等时段" : "") +
+            " 与其余时段差异显著（" + pFmt(sigBands[0].p) + "），优先排查该班次/时段的设备与操作。");
+        } else {
+          var minP = tb.bands.reduce(function(a, b){ return Math.min(a, b.p); }, 1);
+          lines.push("**结论**：" + head + "；但**各时段差异均不显著**（最小 " + pFmt(minP) + "），" +
+            "本次数据不支持班次/时段效应 —— 不必按班次分线排查，问题更可能在参数设置或材料批次上。");
+        }
       } else lines.push("时间列「" + timeCol + "」可解析样本过少，未做时段分析。");
     } else lines.push("未检测到时间列，跳过时段分析。");
     // Cpk 子集能力对比 —— 「点红色节点 → 看子集 Cpk → 判定是不是根因」是本工具的主工作流,
@@ -1732,7 +1849,7 @@
       var ngVals = currentNgVals();
       var snap = {
         app: "equipment-failure-commonality",
-        version: "v3.10.0",
+        version: "v3.10.1",
         time: new Date().toISOString(),
         source: sourceCol(), result: resultCol(), ng: ngVals, params: params,
         processOrder: state.processOrder || [],
@@ -2782,11 +2899,12 @@
     return false;
   }
 
-  function renderCpkParams(){
+  function renderCpkParams(reset){
     var sel = $("cpkParam");
+    var prev = reset ? "" : sel.value;   // reset=true: 重新按「已勾选参数」挑默认值
     sel.innerHTML = "";
     var resCol = resultCol();
-    var first = null;
+    var picked = [];
     // 元数据/时间类列不作为 Cpk 分析参数。
     // 口径与 scoreColumns 统一走 SankeyCore.isMetaColumnName(一处定义, 两处共用),
     // 额外补「码」—— Cpk 只对测量值有意义, 各类编号/代码列即使是数字也不该参与能力分析。
@@ -2799,9 +2917,9 @@
       var o = document.createElement("option");
       o.value = c; o.textContent = c;
       sel.appendChild(o);
-      if(first === null) first = c;
+      picked.push(c);
     });
-    if(sel.options.length === 0){
+    if(!picked.length){
       sel.innerHTML = '<option value="">(没有可分析的数值列)</option>';
       var tip = document.getElementById("cpkNoNumTip");
       if(!tip){
@@ -2813,10 +2931,33 @@
         sel.parentNode.appendChild(tip);
       }
       tip.textContent = "Cpk 需要数值列，当前表里没有。若你的测量值被存成文本，请先在 Excel 里转成数值。";
-    } else {
-      var tip2 = document.getElementById("cpkNoNumTip");
-      if(tip2) tip2.remove();
+      return;
     }
+    var tip2 = document.getElementById("cpkNoNumTip");
+    if(tip2) tip2.remove();
+    // 默认值优先级: 上次的选择 > 已勾选参数里的第一个「连续测量列」 > 已勾选参数里的第一个数值列 > 表头第一个数值列
+    // 旧实现直接取表头第一个数值列(demo 里是 VC本体-g, 用户从没勾过它),
+    // 导致根因报告抬头写「分析参数 5 列」、第五节却在算 VC本体-g 的 Cpk, 评审时说不清。
+    // 另外要跳过整数档位列(注水阀 1/2/3/4): 对档位算 Cpk 没有物理意义, μ=2.5 / Cp=1.0 是伪值。
+    var checked = [];
+    var pbox = $("paramList");
+    if(pbox) pbox.querySelectorAll("input[type=checkbox]:checked").forEach(function(b){ checked.push(b.value); });
+    function isGaugeLike(col){
+      var seen = {}, vals = [], limit = Math.min(state.rows.length, 500);
+      for(var i=0;i<limit;i++){
+        var v = state.rows[i][col];
+        var k = (v === null || v === undefined) ? "" : String(v).trim();
+        if(!k || seen[k]) continue;
+        seen[k] = 1; vals.push(k);
+        if(vals.length > 8) return true;   // 取值多 → 是测量值
+      }
+      if(vals.length < 2) return false;
+      return !vals.every(function(s){ return /^-?\d+$/.test(s); });   // 有小数 → 是测量值
+    }
+    var checkedNum = picked.filter(function(c){ return checked.indexOf(c) >= 0; });
+    var prefer = picked.indexOf(prev) >= 0 ? prev
+      : (checkedNum.filter(isGaugeLike)[0] || checkedNum[0] || picked[0]);
+    sel.value = prefer;
   }
 
   function renderCpkScope(){
@@ -3167,7 +3308,8 @@
     }
 
     html += '<div class="hint" style="margin-top:4px;color:var(--muted)">' +
-      'ℹ 方法说明：σ 用样本标准差（个体数据近似），Cpk 为常规双侧/单侧定义（Cp=(USL-LSL)/(6σ)）。' +
+      'ℹ 方法说明：σ 取样本标准差（未分组数据只能这样估），Cpk 为常规双侧/单侧定义（Cp=(USL-LSL)/(6σ)）。' +
+      '注意：本工具没有分组数据（子组），无法区分组内波动与整体波动 —— 所以这个值的口径等同 <b>Ppk</b>（整体能力），不是需要 R̄/d₂ 的 Cpk（组内能力）。判断"能不能满足规格"没问题，写进 PPAP 报告时请按 Ppk 标注。' +
       '若样本数太少或数据明显非正态，请谨慎解读 Cpk，优先结合直方图观察。</div>';
 
     el.innerHTML = html;
@@ -3424,7 +3566,7 @@
       <button class="gloss-close" id="clogClose">✕ 关闭</button>
     </div>
     <div class="gloss-body" style="padding-top:14px">
-      <p class="gloss-count" style="margin-bottom:14px">当前版本 <b style="color:#1e4d8c">v3.10.0</b> · 最近更新 2026-09-12</p>
+      <p class="gloss-count" style="margin-bottom:14px">当前版本 <b style="color:#1e4d8c">v3.10.1</b> · 最近更新 2026-12-09</p>
       <div id="clogList"></div>
     </div>
   </div>
@@ -3604,6 +3746,22 @@ document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeGlos
 /* ============ 更新记录 ============ */
 // 版本历史（时间倒序）。记录来源：本项目开发全过程的 git 提交历史与工作记录整理。
 const CHANGELOG=[
+  {ver:'v3.10.1',date:'2026-12-09',tag:'fix',tagTxt:'统计口径复核',
+   items:[
+     '【P1 统计】修复两处 Fisher 精确检验的四格表第 4 格：timeBandStats 与 comboNgAnalysis 都把「其余样本总数」当成「其余非 NG 数」传入（sankey_core.js 两处调用点），2×2 表的 N 多算「其余 NG 数」，p 值系统性偏小 —— 与注释里写的「避免把正常波动当班次效应」恰好相反。实测翻转例：节点 2/6 NG、其余 2/50 NG，正确 p=0.0528（不显著）被算成 0.0494（显著）。这两个 p 会一路带进根因报告的「组合线索」与「时段效应」两节',
+     '【P1 防呆】故障分类列（异常原因 / 错误代码）不再默认勾进参数层：它们只在 NG 行有值（demo 实测 35/35 = 100%，两列严格 1:1 对应），IG 恒等于 1.000 —— 进了参数层会在贪心分裂第一步被选中，实测决策树只吐出「若 异常原因∈{封存量NG,注水NG,真空NG} → 35/35 FAIL」这种用结果解释结果的规则，同时占掉 5 层预算中的 2 层。现改为：排名面板照旧放行并可手动勾选（行内标注「结果后置标注」）、决策树与组合候选自动剔除、报告抬头点名说明「不参与规则挖掘」',
+     '【P1 一致性】版本号三处漂移修复：package.json 与 README 头注仍停在 3.9.1 / v3.9.1，而界面已是 v3.10.0（v3.8.8 曾把「全仓同步」定为发版必做项）',
+     '【P2 统计】组合线索 A×B 与 B×A 重复：根因报告给 candCols 与 baseCols 传的是同一个数组，同一组合正反各出一条（实测「注水量&lt;0.1048 × 除气真空值=空值」与「除气真空值=空值 × 注水量&lt;0.1048」并列），12 条名额被吃掉一半。核心层改为按两侧（列,值）排序后的无序键去重',
+     '【P2 防呆】空值参与的组合不再混进「交互根因」：这类组合 FAIL 率天然接近 100%，混在一起会把真正的工艺交互挤到后面；而且它本质是采集缺失（该工序没做/没记录），不是可调的工艺设定。现推荐面板只列工艺组合 + 故障分类组合，空值组合单列一条提示；根因报告独立成「二·B 数据缺失模式」并给出核对建议',
+     '【P2 防呆】自动推荐补一个「上游档位列」保护位：离散低基数参数（注水阀只有 4 档）天然 IG 低，实测 0.078、排 12/14，默认永远勾不到 —— 一键出图的图上根本没有 README 招牌案例里的那个参数。现若 Top-5 里一个离散低基数列都没有，用排名最靠前的它替换末位，并在提示条里写明换下了哪一列',
+     '【P2 文案】源列唯一值提醒按列类型分流：条码/序列号唯一值 100% 是它作为源列的正常属性，旧版却报「不适合做源列，建议改用工序参数列做首层」，与 README「源列 = 料号 / 条码 / 型号」自相矛盾，且每次载入都弹 —— 常驻警告会训练用户忽略警告。现标识类改中性说明（按 NG 数挑 Top-N，其余合并「其他」，点「其他」可展开），只对真·高基数文本列保留警告',
+     '【P2 防呆】Cpk 参数默认值改为「已勾选参数列里的第一个数值列」（其次沿用上次选择）。旧实现取表头第一个数值列，demo 里是 VC本体-g —— 导致根因报告抬头写「分析参数 5 列」、第五节却在算一个从没人选过的列',
+     '【P2 文案】时段结论在不显著时直接给判断：旧版无论 p 多大都写「若显著高于其他时段，优先排查」，实测 p=0.303 / 0.400 也照写，把判断推回给读者。现全部 p≥0.05 时明确输出「各时段差异均不显著，本次数据不支持班次效应 —— 不必按班次分线排查，问题更可能在参数设置或材料批次上」',
+     '【P3 文案】配色模式「科学渐变（红-灰-蓝）」与色带图例「蓝（合格为主）→ 灰 → 红（NG 集中）」同屏顺序相反，统一为「蓝 → 灰 → 红」',
+     '【P3 文案】Cpk 方法说明补口径：未分组数据（无子组）只能取样本标准差，无法用 R̄/d₂ 估组内波动 —— 所以这个值等同 Ppk（整体能力），不是严格意义的 Cpk（组内能力）。判断「能不能满足规格」没问题，写 PPAP 报告时请按 Ppk 标注',
+     '【P3 文案】只有一个源值的数据集，标题不再输出「xxx &amp; 0 more」',
+   ],
+   sub:'2026-12-09 复核审查的 P1/P2 全量修复：2 处统计口径（Fisher 四格表第 4 格）+ 4 处防呆（故障分类列默认勾选、空值组合归类、上游档位保护位、Cpk 默认参数）+ 3 处文案一致性（颜色顺序 / Ppk 口径 / 单源列标题）+ 版本号全仓同步。test_core.js 新增 3 组确定性断言（Fisher 调用点口径 / 组合去重 / 时段显著翻转例），verify_sankey.js 278 项全绿，1440 与 375 两档实测无横向溢出、控制台 0 报错。'},
   {ver:'v3.10.0',date:'2026-09-12',tag:'fix',tagTxt:'全量审查修复',
    items:[
      '【P0 防呆】结果列出现「无异常」这类含关键词的否定写法时，旧实现用 indexOf 子串匹配会把两个取值都判为不良 → NG 率 100% → 智能推荐找不到可区分列 → 点「生成桑基图」后图表区永久停在「正在加载绘图引擎…」而看不到原因。现三层加固：否定前缀（无/未/非/不）排除 + 英文短词改词边界匹配（TESTING / PROCESSING 不再因含 NG 被吞）+ 命中值覆盖全部取值时回退「少数派」策略',

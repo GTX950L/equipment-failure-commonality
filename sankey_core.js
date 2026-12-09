@@ -707,7 +707,9 @@
       if (e.ng > headNg) { headNg = e.ng; headRaw = k; }
     });
     const head = headRaw ? shortenLabel(headRaw) : "其他";
-    const title = head + " & " + Math.max(0, layerNodes[0].length - 1) + " more";
+    const restSrc = Math.max(0, layerNodes[0].length - 1);
+    // 只有一个源值时不写「& 0 more」（旧实现在单源列数据集上会输出「xxx & 0 more」）
+    const title = restSrc > 0 ? (head + " & " + restSrc + " more") : head;
 
     // 节点所属层信息（供"点击节点 → 筛选数据子集"使用）
     // layerCols: 每一层对应的原始列名
@@ -880,6 +882,23 @@
     return hitExcludeEn(low);
   }
 
+  // ---------------------------------------------------------------------
+  // 故障分类列识别（异常原因 / 错误代码 / 不良类别 …）
+  // 这类列是"问题出在哪一步"的直接记录 —— 但它们是 NG 判定**之后**才填的后置标注,
+  // IG 恒等于 1.000。因此:
+  //   · 推荐面板要放行(能被看到、能手动勾选), 不能被元数据黑名单一刀切排除;
+  //   · 但不能默认勾进参数层 —— 进了参数层会在贪心分裂里第一时间被选中,
+  //     把真正能调的工艺参数全压在后面(实测决策树只吐出「若异常原因∈{…}→100% FAIL」)。
+  // 一处定义, 三处共用(scoreColumns / 推荐默认勾选 / 决策树与组合候选), 避免口径漂移。
+  const FAULT_CLASS_KW = ["原因", "代码", "类别", "分类", "说明", "描述", "备注", "类型"];
+  const FAULT_SIGNAL_KW = ["异常", "错误", "不良", "ng", "fail", "reject", "defect", "缺陷", "rework", "复测"];
+  function isFaultClassColumn(name) {
+    const low = String(name === null || name === undefined ? "" : name).toLowerCase();
+    if (!low) return false;
+    return FAULT_CLASS_KW.some(function (k) { return low.indexOf(k) >= 0; }) &&
+           FAULT_SIGNAL_KW.some(function (k) { return low.indexOf(k) >= 0; });
+  }
+
   function scoreColumns(data, header, sourceCol, resultCol, ngValues, bins, maxRows) {
     /**
      * 评估每个候选参数列"区分 NG/OK"的信息增益(0~1)。
@@ -915,16 +934,12 @@
     }
 
     // 元数据列名启发式排除 → 统一走 isMetaColumnName(与 Cpk 参数列同一套口径)
-    // 故障分类列例外: 列名同时含「故障信号词」与「分类特征词」(如 异常原因 / 错误代码 / 不良类别)
+    // 故障分类列例外: 由 isFaultClassColumn 统一判定(与推荐默认勾选/决策树候选共用同一套口径)
     // 这类列是"问题到底出在哪"的直接证据, 不能被黑名单一刀切排除。
-    const faultClassKw = ["原因", "代码", "类别", "分类", "说明", "描述", "备注", "类型"];
-    const faultSignalKw = ["异常", "错误", "不良", "ng", "fail", "reject", "defect", "缺陷", "rework", "复测"];
     const scores = {};
     header.forEach(function (col) {
       if (col === sourceCol || col === resultCol) { scores[col] = -1; return; }
-      const low = String(col).toLowerCase();
-      const isFaultClass = faultClassKw.some(function (k) { return low.indexOf(k) >= 0; }) &&
-                           faultSignalKw.some(function (k) { return low.indexOf(k) >= 0; });
+      const isFaultClass = isFaultClassColumn(col);
       const hitExclude = isMetaColumnName(col);
       if (!isFaultClass && hitExclude) { scores[col] = -1; return; }
 
@@ -1020,6 +1035,9 @@
     }
 
     const out = [];
+    // A×B 与 B×A 是同一个组合: 用「无序对」去重, 否则 candCols===baseCols 时
+    // 每条线索会成对出现(报告里实测重复占掉一半名额)
+    const seenPair = Object.create(null);
     candCols.forEach(function (cc) {
       const cLabels = prep(cc);
       const cStat = stat(cLabels);
@@ -1048,15 +1066,26 @@
           if (e.n < minN || e.ng / e.n < dangerThr) return;
           const idx = key.indexOf("\u0000");
           const x = key.slice(0, idx), y = key.slice(idx + 1);
+          // 同一组合正反两种表述只保留一条（按两侧 (列,值) 排序后作无序键）
+          const sideA = cc + "\u0001" + x;
+          const sideB = bc + "\u0001" + y;
+          const pairKey = sideA < sideB ? sideA + "\u0002" + sideB : sideB + "\u0002" + sideA;
+          if (seenPair[pairKey]) return;
+          seenPair[pairKey] = true;
           const xs = cStat.get(x), ys = bStat.get(y);
-          // 组合 vs 其余 的 Fisher 精确检验（2×2），避免小样本偶然被当交互根因
+          // 组合 vs 其余 的 Fisher 精确检验（2×2），避免小样本偶然被当交互根因。
+          // 四格表: a=组合NG  b=组合非NG  c=其余NG  d=其余非NG
+          // d 必须是「其余样本中的非 NG 数」= restN - restNg ——
+          // 曾误传 restN（其余总数）, 会让 N 多算 restNg, p 系统性偏小、边界处误报「显著」。
           const restN = n - e.n, restNg = totalNg - e.ng;
-          const p = fisherTwoTailed(e.ng, e.n - e.ng, restNg, restN);
+          const p = fisherTwoTailed(e.ng, e.n - e.ng, restNg, restN - restNg);
           out.push({
             col: cc, x: x, y: y, baseCol: bc,
             n: e.n, ng: e.ng, rate: e.ng / e.n,
             xRate: xs ? xs.ng / xs.n : 0,
             yRate: ys ? ys.ng / ys.n : 0,
+            // 空值参与的组合属于「数据缺失模式」, 不是工艺交互 —— 交给界面/报告分开呈现
+            missing: x === "(空值)" || y === "(空值)",
             p: p, sig: p < 0.05,
           });
         });
@@ -1133,13 +1162,21 @@
     ["上午(8-12)", "下午(12-18)", "晚班(18-22)", "夜班(22-8)"].forEach(function (k) {
       if (agg.has(k)) {
         const e = agg.get(k);
-        // 该时段 vs 其余时段的 Fisher 精确检验，避免把正常波动当班次效应
-        const bp = fisherTwoTailed(e.ng, e.n - e.ng, totalNg - e.ng, parsed - e.n);
+        // 该时段 vs 其余时段的 Fisher 精确检验，避免把正常波动当班次效应。
+        // 四格表: a=该时段NG  b=该时段非NG  c=其余时段NG  d=其余时段非NG
+        // d 必须是「其余时段中的非 NG 数」= (parsed-totalNg)-(e.n-e.ng) ——
+        // 曾误传 parsed-e.n（其余行总数）, 会让 N 多算「其余 NG 数」, p 偏小、
+        // 恰好在 0.05 附近时把「不显著」误报成「显著」（实测翻转例 0.0528→0.0494）。
+        const bp = fisherTwoTailed(e.ng, e.n - e.ng, totalNg - e.ng, (parsed - totalNg) - (e.n - e.ng));
         bands.push({ band: k, hours: e.hours, n: e.n, ng: e.ng, rate: e.n ? e.ng / e.n : 0, p: bp, sig: bp < 0.05 });
       }
     });
     bands.sort(function (a, b) { return b.rate - a.rate; });
-    return { usable: true, bands: bands, peakBand: bands.length ? bands[0] : null };
+    return {
+      usable: true, bands: bands, peakBand: bands.length ? bands[0] : null,
+      // 没有任何时段达到显著 → 结论应直接写「不支持班次效应」，而不是把判断推给用户
+      anySig: bands.some(function (b) { return b.sig; }),
+    };
   }
 
   // ---------------------------------------------------------------------
@@ -1347,6 +1384,7 @@
     sigText: sigText,
     unclassifiedResultValues: unclassifiedResultValues,
     isMetaColumnName: isMetaColumnName,
+    isFaultClassColumn: isFaultClassColumn,
     isTimeColumnName: isTimeColumnName,
     toNumber: toNumber,
   };

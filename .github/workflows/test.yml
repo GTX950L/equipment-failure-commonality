@@ -1,0 +1,24 @@
+# 提交 / PR 时跑核心断言与输出自洽性回归。
+# 这个仓库没有构建步骤（Pages 直接从 main 根目录发布），所以 CI 的唯一职责是"别让坏代码上线"。
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 核心逻辑断言（test_core.js）
+        run: node test_core.js
+
+      - name: 输出自洽性回归（verify_sankey.js）
+        run: node verify_sankey.js

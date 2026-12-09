@@ -290,6 +290,66 @@ assert.ok(core.sigText(0.75, 0.5, 20, 15, 100, 50).indexOf("显著偏高") >= 0,
 assert.strictEqual(core.sigText(0.5, 0.5, 20, 10, 100, 50), "", "sigText 同比例应为空");
 assert.ok(core.ciText(20, 15).indexOf("95% 置信区间") === 0, "ciText 格式: " + core.ciText(20, 15));
 
+// ---------- 调用点口径: 四格表第 4 格 d 必须是「其余非 NG 数」 ----------
+// 这类 bug 只会在调用点发生: fisherTwoTailed 本身正确(上面已逐值对照 R/SciPy),
+// 但 timeBandStats / comboNgAnalysis 曾把「其余样本总数」当 d 传入,
+// 使 2×2 表的 N 多算「其余 NG 数」→ p 系统性偏小 → p 在 0.05 附近时会误报「显著」。
+(function () {
+  // 组合 A×B 共 10 行(8 NG); 其余 30 行中 2 行 NG
+  // 正确四格表 = [8, 2, 2, 28]（其余非 NG = 30 - 2 = 28）
+  const rows = [];
+  for (let i = 0; i < 8; i++) rows.push({ 阀: "A", 量: "B", r: "FAIL" });
+  for (let i = 0; i < 2; i++) rows.push({ 阀: "A", 量: "B", r: "PASS" });
+  for (let i = 0; i < 2; i++) rows.push({ 阀: "C", 量: "D", r: "FAIL" });
+  for (let i = 0; i < 28; i++) rows.push({ 阀: "C", 量: "D", r: "PASS" });
+  const combos = core.comboNgAnalysis({
+    data: rows, candCols: ["阀"], baseCols: ["量"], resultCol: "r", ngValues: ["FAIL"], bins: 5,
+  });
+  assert.strictEqual(combos.length, 1, "组合线索应只命中 1 条(去重后), 实际 " + combos.length);
+  const c = combos[0];
+  assert.strictEqual(c.n, 10, "组合样本数应为 10");
+  const want = core.fisherTwoTailed(8, 2, 2, 28);
+  const buggy = core.fisherTwoTailed(8, 2, 2, 30);
+  assert.ok(Math.abs(want - buggy) > 1e-6, "该用例必须能区分两种口径, 否则断言无效");
+  assert.ok(Math.abs(c.p - want) < 1e-12,
+    "comboNgAnalysis 的 p 应按 d=其余非NG 计算(" + want.toFixed(6) + "), 实际 " + c.p.toFixed(6));
+})();
+(function () {
+  // 上午 30 行(14 NG) / 下午 10 行(1 NG) → parsed=40, totalNg=15
+  // 上午 vs 其余: 正确四格表 = [14, 16, 1, 9]（其余非 NG = 10 - 1 = 9）
+  // 这组数值同时是缺陷的活证据: 正确 p=0.060(不显著), 误传时 p=0.031(显著) —— 结论会翻转
+  const rows = [];
+  for (let i = 0; i < 14; i++) rows.push({ t: "2026-08-09 09:10:00", r: "FAIL" });
+  for (let i = 0; i < 16; i++) rows.push({ t: "2026-08-09 09:20:00", r: "PASS" });
+  for (let i = 0; i < 1; i++) rows.push({ t: "2026-08-09 13:10:00", r: "FAIL" });
+  for (let i = 0; i < 9; i++) rows.push({ t: "2026-08-09 13:20:00", r: "PASS" });
+  const tb = core.timeBandStats(rows, "t", "r", ["FAIL"]);
+  assert.ok(tb.usable, "时段分析应可用");
+  const am = tb.bands.filter(function (b) { return b.band.indexOf("上午") >= 0; })[0];
+  assert.ok(am && am.n === 30 && am.ng === 14, "上午时段应为 14/30");
+  const want = core.fisherTwoTailed(14, 16, 1, 9);
+  const buggy = core.fisherTwoTailed(14, 16, 1, 10);
+  assert.ok(Math.abs(want - buggy) > 1e-6, "该用例必须能区分两种口径, 否则断言无效");
+  assert.ok(Math.abs(am.p - want) < 1e-12,
+    "timeBandStats 的 p 应按 d=其余非NG 计算(" + want.toFixed(6) + "), 实际 " + am.p.toFixed(6));
+  assert.strictEqual(am.sig, want < 0.05, "p=0.060 应判为不显著(旧实现会误判为显著)");
+  assert.strictEqual(tb.anySig, am.sig, "anySig 应与各时段显著标记一致");
+})();
+// 组合线索去重: 同一组合正反两种表述只能出现一次(candCols===baseCols 时的实测重复项)
+(function () {
+  const rows = [];
+  for (let i = 0; i < 12; i++) rows.push({ a: "X", b: "Y", r: "FAIL" });
+  for (let i = 0; i < 8; i++) rows.push({ a: "X", b: "Z", r: "PASS" });
+  const combos = core.comboNgAnalysis({
+    data: rows, candCols: ["a", "b"], baseCols: ["a", "b"], resultCol: "r", ngValues: ["FAIL"], bins: 5,
+  });
+  const keys = combos.map(function (c) {
+    const s1 = c.col + "|" + c.x, s2 = c.baseCol + "|" + c.y;
+    return s1 < s2 ? s1 + "&" + s2 : s2 + "&" + s1;
+  });
+  assert.strictEqual(keys.length, new Set(keys).size, "组合线索不能有 A×B / B×A 重复项: " + keys.join(", "));
+})();
+
 // ============ 数值列判定门槛 (P2 修复) ============
 // 旧实现剥掉任意非数字字符再转数, 会把「含数字的编号/工位/编码」判成数值列:
 // ST01→1、A465P→465、C0→0 → 工位被切成 [1~1.8] 这种无意义区间
@@ -385,4 +445,4 @@ const cpkClean = core.calcCpK(["", "1.0", "2.0", "3.0", "4.0", "  ", null, "12ab
 assert.strictEqual(cpkClean.n, 4, "空串/null/伪数值不应计入 Cpk 样本: n=" + cpkClean.n);
 assert.ok(Math.abs(cpkClean.mean - 2.5) < 1e-9, "有效值均值应为 2.5: " + cpkClean.mean);
 
-console.log("\n✅ 全部断言通过 (含 calcCpK / verdictForCpk 边界 / Wilson / Fisher 标准双侧 / pText / comboNgAnalysis / 故障分类列放行 / 源层重复值不拆分 / Cpk 空值过滤 / 数值列门槛 / 分位截尾生效 / 结果层空节点 / 未归类取值 / 元数据列名识别)");
+console.log("\n✅ 全部断言通过 (含 calcCpK / verdictForCpk 边界 / Wilson / Fisher 标准双侧 / Fisher 调用点四格表口径 / 组合线索去重 / pText / comboNgAnalysis / 故障分类列放行 / 源层重复值不拆分 / Cpk 空值过滤 / 数值列门槛 / 分位截尾生效 / 结果层空节点 / 未归类取值 / 元数据列名识别)");
