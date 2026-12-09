@@ -49,8 +49,82 @@
     return s;
   }
 
+  // 多行版分隔符探测: 逐行统计字段数取「众数」，选把行切得最细且最稳定的分隔符。
+  // 原来的单行版只看第一行 —— 现场导出的表首行常是「标题/说明行」（没有分隔符），
+  // 三个候选都切出 1 段，于是回落逗号，制表符文件整表解析成 1 列。
+  function detectDelimiterLines(lines) {
+    const order = ["\t", ",", ";"];   // 同分时优先制表符: 文本里出现 \t 的概率远低于逗号
+    let best = ",", bestModal = 0, bestTimes = 0;
+    order.forEach(function (d) {
+      const freq = {};
+      lines.forEach(function (line) {
+        const c = line.split(d).length;
+        freq[c] = (freq[c] || 0) + 1;
+      });
+      let modal = 1, times = 0;
+      Object.keys(freq).forEach(function (k) {
+        const n = freq[k], v = Number(k);
+        if (n > times || (n === times && v > modal)) { times = n; modal = v; }
+      });
+      if (modal > bestModal || (modal === bestModal && times > bestTimes)) {
+        best = d; bestModal = modal; bestTimes = times;
+      }
+    });
+    return best;
+  }
+
+  function nonEmptyCount(cells) {
+    let n = 0;
+    for (let i = 0; i < cells.length; i++) if (String(cells[i]).trim() !== "") n++;
+    return n;
+  }
+
+  // 该行像不像「表头」而不是「数据」: 非空单元格里 ≥60% 不是数字
+  function textLikeRow(cells) {
+    const nn = cells.filter(function (c) { return String(c).trim() !== ""; });
+    if (!nn.length) return false;
+    let text = 0;
+    nn.forEach(function (c) { if (isNaN(toNumber(c))) text++; });
+    return text / nn.length >= 0.6;
+  }
+
+  // 行内能做数值转换的非空单元格数。表头几乎不会有；用来挡「数据行比表头多一列」的误判
+  function numericCellCount(cells) {
+    let n = 0;
+    cells.forEach(function (c) {
+      if (String(c).trim() !== "" && !isNaN(toNumber(c))) n++;
+    });
+    return n;
+  }
+
+  /**
+   * 选表头所在行（不是所有表的第一行都是表头）。
+   * 判据: 在前 10 行里找「非空单元格最多」的最早一行，且必须同时满足
+   *   ① 它不在第 0 行；② 第 0 行更窄；③ 该行以文本为主且没有任何数字单元格；
+   *   ④ 跳过它之后仍有数据行。
+   * ③ 里的「无数字单元格」是关键：常见脏数据是数据行尾部多一个逗号导致比表头多一列，
+   * 只看「更宽 + 以文本为主」会把那行数据当表头（实测 "A,1,FAIL," 的文本占比 0.67 仍过闸）。
+   * @returns {{index:number, skipped:number}}
+   */
+  function pickHeaderRow(rows) {
+    const scan = Math.min(rows.length, 10);
+    if (scan < 2) return { index: 0, skipped: 0 };
+    const counts = [];
+    for (let i = 0; i < scan; i++) counts.push(nonEmptyCount(rows[i]));
+    const firstN = counts[0];
+    let maxN = 0, maxIdx = 0;
+    for (let i = 0; i < scan; i++) {
+      if (counts[i] > maxN) { maxN = counts[i]; maxIdx = i; }
+    }
+    if (maxIdx === 0 || firstN >= maxN) return { index: 0, skipped: 0 };
+    if (numericCellCount(rows[maxIdx]) > 0) return { index: 0, skipped: 0 };
+    if (!textLikeRow(rows[maxIdx])) return { index: 0, skipped: 0 };
+    if (rows.length - maxIdx - 1 < 1) return { index: 0, skipped: 0 };  // 跳过去就没有数据行了
+    return { index: maxIdx, skipped: maxIdx };
+  }
+
   function parseDelimited(text) {
-    /** 解析 CSV/TSV，返回 { header: string[], rows: string[][] } */
+    /** 解析 CSV/TSV，返回 { header: string[], rows: string[][], skipped: number } */
     // 剥离 UTF-8 BOM, 避免首列名带上 \uFEFF
     const lines = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").split("\n");
     // 跳过空行和注释行
@@ -60,9 +134,9 @@
       if (!line || line.startsWith("#")) continue;
       dataLines.push(lines[i]);
     }
-    if (dataLines.length === 0) return { header: [], rows: [] };
+    if (dataLines.length === 0) return { header: [], rows: [], skipped: 0 };
 
-    const delim = detectDelimiter(dataLines[0]);
+    const delim = detectDelimiterLines(dataLines.slice(0, 10));
     const tokenize = function (line) {
       const cells = [];
       let cur = "";
@@ -93,15 +167,18 @@
       return cells;
     };
 
-    const header = tokenize(dataLines[0]).map(function (h) { return h.trim(); });
+    // 表头行不一定是第一行：现场导出的表常见「标题行 / 空行 / 表头 / 数据」
+    const pick = pickHeaderRow(dataLines.slice(0, 10).map(tokenize));
+    const headerIdx = pick.index;
+    const header = tokenize(dataLines[headerIdx]).map(function (h) { return h.trim(); });
     const rows = [];
-    for (let i = 1; i < dataLines.length; i++) {
+    for (let i = headerIdx + 1; i < dataLines.length; i++) {
       const cells = tokenize(dataLines[i]);
       if (cells.length > 0 && cells.some(function (c) { return c !== ""; })) {
         rows.push(cells);
       }
     }
-    return { header: header, rows: rows };
+    return { header: header, rows: rows, skipped: headerIdx };
   }
 
   // ---------------------------------------------------------------------
@@ -1357,6 +1434,8 @@
   const api = {
     parseDelimited: parseDelimited,
     detectDelimiter: detectDelimiter,
+    detectDelimiterLines: detectDelimiterLines,
+    pickHeaderRow: pickHeaderRow,
     isNumericColumn: isNumericColumn,
     binNumeric: binNumeric,
     collapseLowCardinality: collapseLowCardinality,

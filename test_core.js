@@ -445,4 +445,48 @@ const cpkClean = core.calcCpK(["", "1.0", "2.0", "3.0", "4.0", "  ", null, "12ab
 assert.strictEqual(cpkClean.n, 4, "空串/null/伪数值不应计入 Cpk 样本: n=" + cpkClean.n);
 assert.ok(Math.abs(cpkClean.mean - 2.5) < 1e-9, "有效值均值应为 2.5: " + cpkClean.mean);
 
-console.log("\n✅ 全部断言通过 (含 calcCpK / verdictForCpk 边界 / Wilson / Fisher 标准双侧 / Fisher 调用点四格表口径 / 组合线索去重 / pText / comboNgAnalysis / 故障分类列放行 / 源层重复值不拆分 / Cpk 空值过滤 / 数值列门槛 / 分位截尾生效 / 结果层空节点 / 未归类取值 / 元数据列名识别)");
+// ============ 回归: 表头行探测 (P0 修复) ============
+// 现场导出的表常在表头前带标题行/空行, 旧实现无条件把首个非空行当表头 →
+// 实测「9610线…导出 2026-12-09 / 空行 / 料号,…」整表塌成 1 列, 还绿色提示"已载入"。
+(function () {
+  const p = core.parseDelimited(
+    "9610线注水除气测试数据导出 2026-12-09\n\n料号,注水阀,注水量-g,测试结果\nM0V405N00D-1,1,0.1108,PASS\nM0V405N00D-1,3,0.1111,FAIL");
+  assert.deepStrictEqual(p.header, ["料号", "注水阀", "注水量-g", "测试结果"],
+    "标题行应被跳过, 实际表头: " + JSON.stringify(p.header));
+  assert.strictEqual(p.skipped, 1, "应报告跳过 1 行, 实际 " + p.skipped);
+  assert.strictEqual(p.rows.length, 2, "数据行应为 2, 实际 " + p.rows.length);
+})();
+(function () {
+  // 制表符 + 标题行: 分隔符必须按多行判定, 旧实现只看首行(无分隔符)会回落逗号
+  const p = core.parseDelimited("导出时间\t2026-12-09\n料号\t注水阀\t测试结果\nA\t1\tFAIL");
+  assert.deepStrictEqual(p.header, ["料号", "注水阀", "测试结果"],
+    "制表符标题表应跳过 1 行, 实际表头: " + JSON.stringify(p.header));
+  assert.strictEqual(p.rows.length, 1);
+})();
+(function () {
+  // 两行标题
+  const p = core.parseDelimited("线体测试数据\n导出 2026-12-09 13:00\n料号,阀,结果\nA,1,FAIL\nB,2,PASS");
+  assert.strictEqual(p.skipped, 2, "两行标题应跳过 2 行, 实际 " + p.skipped);
+  assert.deepStrictEqual(p.header, ["料号", "阀", "结果"]);
+})();
+(function () {
+  // 常规表: 不能因为探测逻辑而改变原有行为
+  const p = core.parseDelimited("a,b,c\n1,2,3\n4,5,6");
+  assert.strictEqual(p.skipped, 0, "常规表不应跳过任何行");
+  assert.deepStrictEqual(p.header, ["a", "b", "c"]);
+  assert.strictEqual(p.rows.length, 2);
+})();
+(function () {
+  // 数据行尾部多一个逗号 → 比表头多一列, 但含数字单元格, 不得被当表头
+  const p = core.parseDelimited("料号,阀,结果\nA,1,FAIL,\nB,2,PASS,");
+  assert.strictEqual(p.skipped, 0, "数据行多一列不应被误判为表头");
+  assert.deepStrictEqual(p.header, ["料号", "阀", "结果"]);
+})();
+(function () {
+  // 全文本表: 首行就是表头
+  const p = core.parseDelimited("料号,车间,班次\nA,注水,白班\nB,转码,夜班");
+  assert.strictEqual(p.skipped, 0);
+  assert.deepStrictEqual(p.header, ["料号", "车间", "班次"]);
+})();
+
+console.log("\n✅ 全部断言通过 (含 calcCpK / verdictForCpk 边界 / Wilson / Fisher 标准双侧 / Fisher 调用点四格表口径 / 组合线索去重 / 表头行探测与分隔符多行判定 / pText / comboNgAnalysis / 故障分类列放行 / 源层重复值不拆分 / Cpk 空值过滤 / 数值列门槛 / 分位截尾生效 / 结果层空节点 / 未归类取值 / 元数据列名识别)");

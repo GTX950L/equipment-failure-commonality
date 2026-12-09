@@ -352,6 +352,12 @@
          box-shadow:0 8px 28px rgba(16,32,64,.28);opacity:0;visibility:hidden;transition:opacity .2s,transform .2s,visibility .2s;max-width:82vw}
   html[data-theme=dark] #toast{background:#2b3b55;box-shadow:0 8px 24px rgba(0,0,0,.5)}
   #toast.show{opacity:1;visibility:visible;transform:translateX(-50%) translateY(0)}
+  /* 提示分级: 成功=深绿 / 警告=深琥珀。都在深色底上保证 ≥4.5:1 对比 */
+  #toast.ok{background:#14532d}
+  #toast.warn{background:#7a4b00}
+  html[data-theme=dark] #toast.ok{background:#1d5c33}
+  html[data-theme=dark] #toast.warn{background:#6b4300}
+  #toast{line-height:1.6;text-align:left}
   /* ---- 打印样式: 打印/导出 PDF 时仅保留图表+判定, 隐藏输入区/按钮/弹窗 ---- */
   @media print{
     /* 打印/导出 PDF：只保留「桑基图 + 统计行 + 色带 + Cpk 判定与对比表 + 直方图」，
@@ -382,7 +388,7 @@
 <header>
   <div class="head-row">
     <div>
-      <h1>🔧 设备问题共性分析 · 桑基图<span class="ver">v3.10.1</span></h1>
+      <h1>🔧 设备问题共性分析 · 桑基图<span class="ver">v3.10.2</span></h1>
       <p>上传数据表 → 自动识别表头 → 打钩选列 → 出图 · 离线版 · 无需安装任何软件 / 数据不出本机</p>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -538,9 +544,9 @@
   </div>
 </div>
 
-<footer>equipment-failure-commonality v3.10.1 · 设备问题共性分析 · 离线版 · 数据仅在你的浏览器内处理，不会上传任何内容 · <a href="https://github.com/GTX950L/equipment-failure-commonality" target="_blank" rel="noopener" style="color:var(--c-primary);text-decoration:none">GitHub 仓库</a></footer>
+<footer>equipment-failure-commonality v3.10.2 · 设备问题共性分析 · 离线版 · 数据仅在你的浏览器内处理，不会上传任何内容 · <a href="https://github.com/GTX950L/equipment-failure-commonality" target="_blank" rel="noopener" style="color:var(--c-primary);text-decoration:none">GitHub 仓库</a></footer>
 
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <!-- 核心逻辑(小, 立即加载); demo 数据/Plotly/XLSX 均为懒加载: 用到时才下载, 保证页面秒开 -->
 <script src="sankey_core.js"></script>
@@ -713,7 +719,7 @@
   // ---------- 解析 CSV ----------
   function textToRows(text){
     var parsed = SankeyCore.parseDelimited(text);
-    if(!parsed.header.length){ return {header:[],rows:[]}; }
+    if(!parsed.header.length){ return {header:[],rows:[],skipped:0}; }
     var rows = [];
     for(var i=0;i<parsed.rows.length;i++){
       var obj = {};
@@ -722,7 +728,7 @@
       }
       rows.push(obj);
     }
-    return {header:parsed.header, rows:rows};
+    return {header:parsed.header, rows:rows, skipped:parsed.skipped||0};
   }
 
   // ---------- 文件读取 ----------
@@ -739,27 +745,33 @@
             var ws = wb.Sheets[wb.SheetNames[0]];
             var aoa = XLSX.utils.sheet_to_json(ws, {header:1, defval:""});
             if(!aoa.length){ setInfo("文件内容为空", "warn"); return; }
-            var header = aoa[0].map(function(h){ return String(h).trim(); });
             function pad2(x){ return x < 10 ? "0" + x : String(x); }
+            // 全表先统一成字符串: ① Excel 日期单元格(cellDates:true 解析为 Date)统一格式化
+            // 为 "YYYY-MM-DD HH:mm:ss", 否则 raw 输出会变成序列号(如 45889.4), 导致时间演化/
+            // 时段分析失效、日期列被误当数值分箱; ② 表头行探测要在纯字符串上做。
+            var table = aoa.map(function(row){
+              return (row||[]).map(function(v){
+                if(v instanceof Date && !isNaN(v)){
+                  return v.getFullYear() + "-" + pad2(v.getMonth() + 1) + "-" + pad2(v.getDate()) +
+                         " " + pad2(v.getHours()) + ":" + pad2(v.getMinutes()) + ":" + pad2(v.getSeconds());
+                }
+                return (v===null||v===undefined) ? "" : String(v);
+              });
+            });
+            // 表头行不一定是第一行: Excel 导出常带合并标题行(首行只有 1 个单元格)
+            var pick = SankeyCore.pickHeaderRow(table);
+            var header = table[pick.index].map(function(h){ return String(h).trim(); });
             var rows = [];
-            for(var i=1;i<aoa.length;i++){
+            for(var i=pick.index+1;i<table.length;i++){
               var obj = {};
               var empty = true;
               for(var j=0;j<header.length;j++){
-                var v = aoa[i][j];
-                // Excel 日期单元格(cellDates:true 解析为 Date)统一格式化为 "YYYY-MM-DD HH:mm:ss":
-                // 否则默认 raw 输出会变成序列号(如 45889.4), 导致时间演化/时段分析失效、
-                // 日期列被误当数值分箱
-                if(v instanceof Date && !isNaN(v)){
-                  v = v.getFullYear() + "-" + pad2(v.getMonth() + 1) + "-" + pad2(v.getDate()) +
-                      " " + pad2(v.getHours()) + ":" + pad2(v.getMinutes()) + ":" + pad2(v.getSeconds());
-                }
-                obj[header[j]] = (v===null||v===undefined) ? "" : String(v);
+                obj[header[j]] = table[i][j]===undefined ? "" : table[i][j];
                 if(obj[header[j]]!=="") empty = false;
               }
               if(!empty) rows.push(obj);
             }
-            loadData(header, rows, name);
+            loadData(header, rows, name, pick.skipped);
           }catch(err){
             if(window.console) console.error("[Excel 解析]", err);
             setInfo("Excel 解析失败："+err.message, "warn");
@@ -777,7 +789,7 @@
         catch(_){ try{ text = new TextDecoder("utf-8",{fatal:true}).decode(buf); }
           catch(__){ text = new TextDecoder("utf-8").decode(buf); } }
         var parsed = textToRows(text);
-        if(parsed.header.length) loadData(parsed.header, parsed.rows, name);
+        if(parsed.header.length) loadData(parsed.header, parsed.rows, name, parsed.skipped);
         else setInfo("未能识别表头，请确认文件首行为列名", "warn");
       };
       r2.readAsArrayBuffer(file);
@@ -785,7 +797,7 @@
   }
 
   // ---------- 状态加载 ----------
-  function loadData(header, rows, name){
+  function loadData(header, rows, name, skipped){
     // 核心逻辑加载保障: sankey_core.js 网络加载失败时给出明确提示而非 ReferenceError
     if(typeof SankeyCore === "undefined" || !SankeyCore){
       setInfo("核心逻辑(sankey_core.js)加载失败，已自动重试——请稍候几秒再试，或刷新页面", "warn");
@@ -816,13 +828,29 @@
     }
     showResetTip(resetNotes);
     $("panelSel").style.display = "";
-    setInfo("已载入「"+(name||"粘贴数据")+"」："+rows.length.toLocaleString()+" 行 × "+header.length+" 列", "ok");
     // 小屏优化: 数据已载入, 自动收起「数据」面板给选列/出图腾空间(可点标题旁按钮展开)
+    // ⚠ 顺序很重要: 必须先折叠再 setInfo —— 反过来的话提示写进已折叠的面板,
+    // setInfo 检测时面板还是展开的, 于是既不留在屏上也不弹 toast, 「已载入」直接消失。
     var p1 = document.querySelector(".wrap > .panel");
     if(p1 && !p1.classList.contains("collapsed")){
       p1.classList.add("collapsed");
       var tb = p1.querySelector(".panel-toggle");
       if(tb) tb.textContent = "展开 ▾";
+    }
+    var skippedTxt = (skipped > 0) ? "（已跳过前 " + skipped + " 行标题/说明行）" : "";
+    // 跳过的行数要留痕: 载入提示是 toast, 会被后续提示(推荐结果等)顶掉, 而「为什么表头变了」值得长期可见
+    var hs = document.querySelector("#headerBox > summary");
+    if(hs){
+      hs.textContent = skipped > 0
+        ? "📋 自动识别的表头 · 已跳过前 " + skipped + " 行标题/说明行（点开核对每列类型与样例值）"
+        : "📋 自动识别的表头（点开查看每列类型与样例值）";
+    }
+    if(header.length <= 1){
+      // 只有 1 列基本等于解析失败: 常见原因是首行是标题行、或分隔符不是逗号/制表符。
+      // 旧实现照样绿色「已载入 3 行 × 1 列」, 用户以为工具坏了却看不出原因。
+      setInfo("⚠ 只识别出 1 列" + skippedTxt + "：表头可能不是首行、或分隔符不是逗号/制表符。请在面板①展开后用「自动识别的表头」核对，必要时把首行改成列名再粘贴。", "warn");
+    } else {
+      setInfo("已载入「"+(name||"粘贴数据")+"」："+rows.length.toLocaleString()+" 行 × "+header.length+" 列" + skippedTxt, "ok");
     }
     renderHeaderTable();
     renderSelects();
@@ -899,8 +927,21 @@
 
   function setInfo(msg, cls){
     var el = $("parseInfo");
-    el.textContent = msg;
-    el.className = "parseinfo " + (cls||"");
+    if(el){ el.textContent = msg; el.className = "parseinfo " + (cls||""); }
+    // parseInfo 长在面板① 里: 数据载入成功后面板①会被自动折叠(高度 0), 或用户已滚到图表处,
+    // 此时提示文字写进去了却看不见 —— 实测「不良值全不勾就点生成桑基图」整页静默无反应。
+    // 所以只要提示不在视野内, 同步走一遍 toast, 保证任何反馈都落到屏上。
+    if(msg && (cls === "warn" || cls === "ok") && !infoVisible()) flash(msg, cls);
+  }
+  function infoVisible(){
+    var el = $("parseInfo");
+    if(!el || !el.offsetHeight) return false;
+    var r = el.getBoundingClientRect();
+    return r.bottom > 0 && r.top < window.innerHeight;
+  }
+  // 单一 toast 实现(定义在下方主题脚本里, 挂 window), 这里只做存在性保护
+  function flash(msg, kind){
+    if(typeof window.toast === "function") window.toast(msg, kind);
   }
 
   // 换数据集时的复位提示条: 挂在 Cpk 面板顶部(离开左侧 parseInfo, 因为那里会被其它提示覆盖),
@@ -1849,7 +1890,7 @@
       var ngVals = currentNgVals();
       var snap = {
         app: "equipment-failure-commonality",
-        version: "v3.10.1",
+        version: "v3.10.2",
         time: new Date().toISOString(),
         source: sourceCol(), result: resultCol(), ng: ngVals, params: params,
         processOrder: state.processOrder || [],
@@ -3371,7 +3412,7 @@
 
   $("btnLoad").addEventListener("click", function(){
     var parsed = textToRows($("dataArea").value);
-    if(parsed.header.length) loadData(parsed.header, parsed.rows, "粘贴数据");
+    if(parsed.header.length) loadData(parsed.header, parsed.rows, "粘贴数据", parsed.skipped);
     else setInfo("未能识别表头，请确认首行为列名（用逗号/制表符分隔）", "warn");
   });
 
@@ -3383,7 +3424,7 @@
       return ensureDemoData();
     }).then(function(){
       var parsed = textToRows(DEMO_CSV);
-      loadData(parsed.header, parsed.rows, "示例数据 demo");
+      loadData(parsed.header, parsed.rows, "示例数据 demo", parsed.skipped);
       $("dataArea").value = DEMO_CSV.slice(0, 600) + "\n…（共 800 行，已省略）";
     }).catch(function(e){ setInfo(e.message, "warn"); });
   });
@@ -3566,7 +3607,7 @@
       <button class="gloss-close" id="clogClose">✕ 关闭</button>
     </div>
     <div class="gloss-body" style="padding-top:14px">
-      <p class="gloss-count" style="margin-bottom:14px">当前版本 <b style="color:#1e4d8c">v3.10.1</b> · 最近更新 2026-12-09</p>
+      <p class="gloss-count" style="margin-bottom:14px">当前版本 <b style="color:#1e4d8c">v3.10.2</b> · 最近更新 2026-12-09</p>
       <div id="clogList"></div>
     </div>
   </div>
@@ -3592,14 +3633,32 @@ function toggleTheme(){
   localStorage.setItem(THEME_KEY, cur);
   toast(cur === 'dark' ? '🌙 已切换深色模式' : '☀️ 已切换浅色模式');
 }
-/* 轻提示 toast */
-function toast(msg){
+/* 轻提示 toast
+   单条排队: 载入数据会连着产生「已载入…」和「已按推荐勾选…」两条, 旧实现后一条直接盖掉前一条,
+   而「只识别出 1 列」这类关键警告也会被紧随其后的「没有可选的参数列」顶掉。 */
+function toast(msg, kind){
   let el = document.getElementById('toast');
-  if(!el){ el = document.createElement('div'); el.id = 'toast'; document.body.appendChild(el); }
+  if(!el){ el = document.createElement('div'); el.id = 'toast'; el.setAttribute('role','status'); el.setAttribute('aria-live','polite'); document.body.appendChild(el); }
+  if(el.classList.contains('show') && el.textContent !== msg){
+    if(!el._q) el._q = [];
+    el._q.push({ msg: msg, kind: kind });
+    if(el._q.length > 2) el._q.shift();   // 最多排 2 条, 防止连点堆成串
+    return;
+  }
+  paintToast(el, msg, kind);
+}
+function paintToast(el, msg, kind){
   el.textContent = msg;
+  el.classList.remove('ok','warn');
+  if(kind === 'ok' || kind === 'warn') el.classList.add(kind);
   el.classList.add('show');
   clearTimeout(el._t);
-  el._t = setTimeout(() => el.classList.remove('show'), 2200);
+  // 警告文案普遍 40~80 字, 2.2 秒读不完; 按类型给不同停留时间
+  el._t = setTimeout(function(){
+    el.classList.remove('show','ok','warn');
+    var next = el._q && el._q.shift();
+    if(next) paintToast(el, next.msg, next.kind);
+  }, kind === 'warn' ? 5200 : 2600);
 }
 document.getElementById('themeBtn').addEventListener('click', toggleTheme);
 initTheme();
@@ -3746,6 +3805,11 @@ document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeGlos
 /* ============ 更新记录 ============ */
 // 版本历史（时间倒序）。记录来源：本项目开发全过程的 git 提交历史与工作记录整理。
 const CHANGELOG=[
+  {ver:'v3.10.2',date:'2026-12-09',tag:'fix',tagTxt:'易用性 P0',
+   items:[
+     '【P0 反馈】修掉「点了没反应」：全站 38 处提示都写进面板① 里的 #parseInfo，而数据一载入成功面板① 就自动折叠（高度 0），此后的推荐 / 出图 / 导入 / 导出 / 复制等反馈全写在看不见的地方 —— 实测「不良值全不勾就点生成桑基图」整页静默。现 setInfo 会先判断提示是否真在视野内，不在就同步弹 toast（成功深绿 / 警告深琥珀，警告停留 5.2 秒，role=status 供读屏播报）；同时把 loadData 里「先提示后折叠」的顺序调正，否则载入成功的提示同样会消失',
+     '【P0 导入】表头行不再假定为第一行：现场导出常在表头前带标题行 / 空行（Excel 合并标题尤其常见），旧实现无条件取首个非空行做表头 —— 实测「9610线…导出 2026-12-09 / 空行 / 料号,…」整表塌成 1 列，还绿色提示「已载入 3 行 × 1 列」，用户以为工具坏了。现按「前 10 行里非空单元格最多、且不含任何数字单元格、且以文本为主」挑表头行（CSV 与 xlsx 共用同一判据 sankey_core.pickHeaderRow），载入提示写明「已跳过前 N 行标题/说明行」；只识别出 1 列时改为警告并给出排查方向。分隔符也改为按多行众数判定，制表符文件带标题行不再被误判成逗号',
+   ]},
   {ver:'v3.10.1',date:'2026-12-09',tag:'fix',tagTxt:'统计口径复核',
    items:[
      '【P1 统计】修复两处 Fisher 精确检验的四格表第 4 格：timeBandStats 与 comboNgAnalysis 都把「其余样本总数」当成「其余非 NG 数」传入（sankey_core.js 两处调用点），2×2 表的 N 多算「其余 NG 数」，p 值系统性偏小 —— 与注释里写的「避免把正常波动当班次效应」恰好相反。实测翻转例：节点 2/6 NG、其余 2/50 NG，正确 p=0.0528（不显著）被算成 0.0494（显著）。这两个 p 会一路带进根因报告的「组合线索」与「时段效应」两节',
